@@ -1,0 +1,411 @@
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import { Splitter } from '@ark-ui/svelte/splitter'
+  import { Menu } from '@ark-ui/svelte/menu'
+  import { ws, act, publish } from './lib/workspace.svelte'
+  import {
+    ui,
+    fmt,
+    tr,
+    t,
+    composing,
+    dark,
+    toggleTheme,
+    pref,
+    save,
+    type Key,
+  } from './lib/locale.svelte'
+  import Editor from './lib/Editor.svelte'
+  import Objects from './lib/Objects.svelte'
+  import Inspector from './lib/Inspector.svelte'
+  import Dialog from './lib/Dialog.svelte'
+  import Icon from './lib/Icon.svelte'
+  import Btn from './lib/Btn.svelte'
+  const groups: [Key, string, Key[]][] = [
+    ['file', 'f', ['open', 'sample', 'record', 'archive', 'export', 'rename', 'remove', 'settings']],
+    [
+      'analysis',
+      'a',
+      ['parameters', 'publish', 'voice', 'path', 'slice', 'ltas', 'cep', 'tone', 'batch', 'mfcc', 'dtw'],
+    ],
+    ['annotate', 't', ['tiers', 'insert', 'merge', 'snap', 'undo', 'redo', 'auto', 'source']],
+    ['manip', 'm', ['psola', 'gender']],
+    ['query', 'q', ['measure', 'history', 'data', 'voice', 'slice']],
+    ['view', 'v', ['all', 'zoomIn', 'zoomOut', 'sel', 'back', 'lock', 'objects', 'inspector']],
+  ]
+  const shortcuts: Partial<Record<Key, string>> = {
+    open: 'Ctrl+O',
+    archive: 'Ctrl+S',
+    export: 'Ctrl+E',
+    insert: 'Enter',
+    merge: 'Del',
+    undo: 'Ctrl+Z',
+    redo: 'Ctrl+Y',
+    all: 'Home',
+    zoomIn: '+',
+    zoomOut: '−',
+    sel: 'S',
+    back: 'B',
+    measure: 'Q',
+  }
+  let d = $derived(ws.doc),
+    drag = $state(false),
+    small = $state(innerWidth < 960)
+  let menu = $state(-1),
+    focus = $state(0),
+    announce = $state('')
+  let sizes = $state<number[]>(JSON.parse(pref('sizes') || 'null') || [17, 62, 21])
+  let panels = $derived([
+    { id: 'objects', minSize: ws.left ? '182px' : 0, maxSize: ws.left ? '35%' : 0 },
+    { id: 'editor', minSize: '340px' },
+    { id: 'inspector', minSize: ws.right ? '224px' : 0, maxSize: ws.right ? '40%' : 0 },
+  ])
+  let layout = $derived([
+    ws.left ? sizes[0] : 0,
+    100 - (ws.left ? sizes[0] : 0) - (ws.right ? sizes[2] : 0),
+    ws.right ? sizes[2] : 0,
+  ])
+  function handleFiles(list: FileList | null | undefined) {
+    if (list?.length) ws.importFiles([...list])
+    drag = false
+  }
+  function toggle(k: Key) {
+    if (small && k === 'objects') ws.right = false
+    if (small && k === 'inspector') ws.left = false
+    act(k)
+  }
+  function switchMenu(i: number) {
+    focus = (i + groups.length) % groups.length
+    document.querySelectorAll<HTMLButtonElement>('nav button')[focus]?.focus()
+    menu = focus
+  }
+  function key(e: KeyboardEvent) {
+    if (composing(e) || ws.modal || e.defaultPrevented) return
+    const k = e.key.toLowerCase()
+    if (
+      menu !== -1 &&
+      !(e.target as Element)?.closest('[data-part=trigger-item]') &&
+      ['arrowleft', 'arrowright'].includes(k)
+    ) {
+      e.preventDefault()
+      switchMenu(menu + (k === 'arrowleft' ? -1 : 1))
+      return
+    }
+    if (e.altKey && groups.some((g) => g[1] === k)) {
+      e.preventDefault()
+      switchMenu(groups.findIndex((g) => g[1] === k))
+      return
+    }
+    if (
+      (e.target as HTMLElement)?.closest(
+        'input,textarea,select,[contenteditable],[role=menu],[role=separator]',
+      )
+    )
+      return
+    const cmd = e.ctrlKey || e.metaKey
+    let action: Key | undefined
+    if (cmd)
+      action = (
+        { o: 'open', s: 'archive', e: 'export', z: e.shiftKey ? 'redo' : 'undo', y: 'redo' } as Record<
+          string,
+          Key
+        >
+      )[k]
+    else if (d) {
+      if (e.target instanceof HTMLButtonElement && ['enter', ' '].includes(k)) return
+      if (k === ' ') {
+        e.preventDefault()
+        ws.play()
+        return
+      }
+      if (k === 'enter') {
+        e.preventDefault()
+        ws.boundary(false, e.shiftKey)
+        return
+      }
+      if (['arrowleft', 'arrowright'].includes(k)) {
+        e.preventDefault()
+        const delta = (k === 'arrowleft' ? -1 : 1) * (e.altKey ? 0.001 : 0.01)
+        if (e.shiftKey) ws.select(d.a, d.b + delta)
+        else ws.select(d.a + delta)
+        if (d.a < d.start || d.b > d.end) ws.view(d.a, d.a + d.end - d.start)
+        return
+      }
+      action = (
+        {
+          delete: 'merge',
+          home: 'all',
+          '+': 'zoomIn',
+          '=': 'zoomIn',
+          '-': 'zoomOut',
+          s: 'sel',
+          b: 'back',
+          q: 'measure',
+        } as Record<string, Key>
+      )[k]
+    }
+    if (action) {
+      e.preventDefault()
+      act(action)
+    }
+  }
+  onMount(() => {
+    if (small) {
+      ws.left = false
+      ws.right = false
+    }
+    ws.start()
+    window.addEventListener('pagehide', () => {
+      if (ws.ready) ws.store()
+    })
+  })
+  $effect(() => {
+    save('dc', String(ws.dc))
+    save('rate', String(ws.target))
+    save('channel', ws.channel)
+  })
+  $effect(() => {
+    const msg = ws.message
+    const timer = setTimeout(() => (announce = msg), 200)
+    return () => clearTimeout(timer)
+  })
+  $effect(() => {
+    if (ws.ready) {
+      $state.snapshot(ws.meta)
+      const timer = setTimeout(() => ws.store(), 120)
+      return () => clearTimeout(timer)
+    }
+  })
+  $effect(() => {
+    document.documentElement.lang = t('zh-CN', 'en')
+    document.title = 'Lhot · ' + t('声学分析工作站', 'Acoustic workstation')
+    save('locale', document.documentElement.lang)
+  })
+</script>
+
+<svelte:window
+  onkeydown={key}
+  onresize={() => {
+    const compact = innerWidth < 960
+    if (compact !== small) {
+      small = compact
+      ws.left = ws.right = !small
+    }
+  }}
+  ondragover={(e) => {
+    e.preventDefault()
+    drag = true
+  }}
+  ondragleave={(e) => {
+    if (!e.relatedTarget) drag = false
+  }}
+  ondrop={(e) => {
+    e.preventDefault()
+    handleFiles(e.dataTransfer?.files)
+  }}
+  onpaste={(e) => handleFiles(e.clipboardData?.files)}
+/>
+<input
+  id="files"
+  hidden
+  multiple
+  type="file"
+  accept="audio/*,.wav,.flac,.mp3,.ogg,.m4a,.webm,.TextGrid,.lhot"
+  onchange={(e) => {
+    handleFiles(e.currentTarget.files)
+    e.currentTarget.value = ''
+  }}
+/>
+<header class="row">
+  <h1><img src="/lhot.svg" width="28" height="28" alt="" />Lhot</h1>
+  <nav aria-label={t('主菜单', 'Main menu')} class="row">
+    {#each groups as [name, letter, items], i}
+      <Menu.Root
+        open={menu === i}
+        onOpenChange={(v) => {
+          if (v.open) menu = i
+          else if (menu === i) menu = -1
+        }}
+        positioning={{ placement: 'bottom-start', gutter: 0, strategy: 'fixed' }}
+        lazyMount
+        unmountOnExit
+      >
+        <Menu.Trigger
+          tabindex={focus === i ? 0 : -1}
+          onfocus={() => (focus = i)}
+          onpointerenter={() => {
+            if (menu >= 0) menu = i
+          }}
+          onkeydown={(e) => {
+            if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+              e.preventDefault()
+              switchMenu(i + (e.key === 'ArrowRight' ? 1 : -1))
+            }
+          }}
+        >
+          {tr(name)}
+        </Menu.Trigger>
+        <Menu.Positioner>
+          <Menu.Content>
+            {#each items as item}
+              {#if item === 'publish' && d}
+                <Menu.Root
+                  positioning={{ placement: 'right-start', gutter: 0, strategy: 'fixed' }}
+                  lazyMount
+                  unmountOnExit
+                >
+                  <Menu.TriggerItem>{tr(item)}<Icon name="chevron--right" /></Menu.TriggerItem>
+                  <Menu.Positioner>
+                    <Menu.Content>
+                      {#each ['pitch', 'formants', 'intensity', 'harmonicity', 'pulses', 'spectrogram', 'mel', 'bark', 'power'] as track}
+                        <Menu.Item
+                          value={track}
+                          onSelect={() => {
+                            publish(track as Key)
+                            menu = -1
+                          }}
+                        >
+                          {tr(track as Key)}
+                        </Menu.Item>
+                      {/each}
+                    </Menu.Content>
+                  </Menu.Positioner>
+                </Menu.Root>
+              {:else}
+                <Menu.Item
+                  value={item}
+                  disabled={!d &&
+                    ![
+                      'record',
+                      'sample',
+                      'open',
+                      'archive',
+                      'settings',
+                      'objects',
+                      'inspector',
+                    ].includes(item)}
+                  onSelect={() => toggle(item)}
+                >
+                  {tr(item)}<small>{shortcuts[item] ?? ''}</small>
+                </Menu.Item>
+              {/if}
+            {/each}
+          </Menu.Content>
+        </Menu.Positioner>
+      </Menu.Root>
+    {/each}
+  </nav>
+  <span class="spacer"></span>
+  <button class="record" onclick={() => act('record')}><b></b>{tr('record')}</button>
+  <Btn
+    icon={dark() ? 'light' : 'moon'}
+    size={20}
+    label={t('切换主题', 'Toggle theme')}
+    onclick={toggleTheme}
+  />
+  <Btn
+    icon="translate"
+    size={20}
+    label={t('切换为英文', 'Switch to Chinese')}
+    onclick={() => (ui.zh = !ui.zh)}
+  />
+  <Btn icon="settings" size={20} label={tr('settings')} onclick={() => act('settings')} />
+</header>
+{#snippet workspace()}
+  <main>
+    <div class="tabs row">
+      {#if !ws.left || small}<Btn
+          icon="side-panel--open"
+          label={tr('objects')}
+          onclick={() => toggle('objects')}
+        />{/if}
+      <div class="tabstrip row">
+        {#each ws.meta.tabs as id}
+          {const doc = $derived(ws.meta.docs.find((v) => v.id === id)!)}
+          <div class={['tab row', { current: d === doc }]}>
+            <button onclick={() => ws.open(id)} aria-current={d === doc ? 'page' : undefined}>
+              <Icon name="waveform" size={20} /><span class="truncate">{doc.name}</span>
+            </button>
+            <Btn icon="close" label={tr('close') + ' ' + doc.name} onclick={() => ws.closeTab(id)} />
+          </div>
+        {/each}
+      </div>
+      <Btn icon="add" label={tr('open')} onclick={() => act('open')} />
+      <span class="spacer"></span>
+      <Btn
+        icon={ws.sync ? 'locked' : 'unlocked'}
+        label={tr('lock')}
+        active={ws.sync}
+        onclick={() => act('lock')}
+      />
+      {#if !ws.right || small}<Btn
+          icon="right-panel--open"
+          label={tr('inspector')}
+          onclick={() => toggle('inspector')}
+        />{/if}
+    </div>
+    {#if d}
+      {#key d.id}<Editor />{/key}
+    {:else if ws.ready}
+      <div class="empty">
+        <Icon name="waveform" size={48} />
+        <h2>{t('拖放音频或工程到此处', 'Drop audio or a project here')}</h2>
+        <button class="action primary" onclick={() => act('open')}>
+          {tr('open')}<Icon name="upload" />
+        </button>
+        <button class="link" onclick={() => act('sample')}>{tr('sample')}</button>
+      </div>
+    {/if}
+  </main>
+{/snippet}
+<div class="work">
+  {#if small}
+    {@render workspace()}
+    {#if ws.left || ws.right}
+      <button aria-label={tr('close')} class="shade" onclick={() => (ws.left = ws.right = false)}
+      ></button>
+      {#if ws.left}<Objects />{:else}<Inspector />{/if}
+    {/if}
+  {:else}
+    {#key [ws.left, ws.right].join()}
+      <Splitter.Root
+        class="split"
+        {panels}
+        defaultSize={layout}
+        onResizeEnd={(e) => {
+          if (ws.left && ws.right) {
+            sizes = e.size
+            save('sizes', JSON.stringify(sizes))
+          }
+        }}
+      >
+        <Splitter.Panel id="objects">
+          {#if ws.left}<Objects />{/if}
+        </Splitter.Panel>
+        <Splitter.ResizeTrigger id="objects:editor" aria-label={tr('objects')} />
+        <Splitter.Panel id="editor">{@render workspace()}</Splitter.Panel>
+        <Splitter.ResizeTrigger id="editor:inspector" aria-label={tr('inspector')} />
+        <Splitter.Panel id="inspector">
+          {#if ws.right}<Inspector />{/if}
+        </Splitter.Panel>
+      </Splitter.Root>
+    {/key}
+  {/if}
+</div>
+<footer class="row">
+  {#if d}
+    {#if ws.busy}{t('分析中', 'Analyzing')}<i></i>{/if}
+    {fmt(d.rate, 0, true)} Hz<i></i>{t('单声道', 'Mono')}<i></i>{fmt(d.duration, 4)} s
+    {#if d.sample}<span class="sample">{t('合成示例', 'Synthesized sample')}</span>{/if}
+    <span class="spacer"></span><span class="window">
+      {t('窗口', 'Window')}
+      {fmt(d.start, 3)} – {fmt(d.end, 3)} s
+    </span><i></i>{fmt(d.duration / (d.end - d.start), 1)}×
+  {/if}
+</footer>
+<span class="sr" aria-live="polite">{announce}</span>
+{#if ws.error && !ws.modal}<div class="error row" role="alert">
+    {ws.error}<Btn icon="close" label={tr('close')} onclick={() => (ws.error = '')} />
+  </div>{/if}
+{#if drag}<div class="drop">{tr('open')}</div>{/if}
+{#if ws.modal}{#key ws.modal}<Dialog kind={ws.modal} />{/key}{/if}

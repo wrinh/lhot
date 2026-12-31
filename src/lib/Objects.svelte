@@ -1,0 +1,153 @@
+<script lang="ts">
+  import { ws, layers, act, publish, stem, type Doc } from './workspace.svelte'
+  import { t, tr, fmt, type Key } from './locale.svelte'
+  import Btn from './Btn.svelte'
+  import Icon from './Icon.svelte'
+  import type { IconName } from './icons'
+  let search = $state('')
+
+  const icons: Partial<Record<Key, IconName>> = {
+    pitch: 'chart--line',
+    formants: 'chart--scatter',
+    intensity: 'chart--area',
+    spectrogram: 'audio-console',
+    mfcc: 'data-table',
+    psola: 'waveform',
+    tone: 'chart--line',
+  }
+  function pick(d: Doc, k: string, multi: boolean) {
+    const id = d.id + '/' + k
+    if (multi) {
+      ws.picks = ws.picks.includes(id) ? ws.picks.filter((v) => v !== id) : [...ws.picks, id]
+      ws.picked = [...new Set(ws.picks.map((v) => v.split('/')[0]))]
+    } else {
+      ws.open(d.id)
+      ws.object = k
+      ws.picks = [id]
+      if (k === 'grid') {
+        ws.right = true
+        ws.panel = 'inspector'
+        if (innerWidth < 960) ws.left = false
+      }
+      if (['mel', 'bark', 'power', 'spectrogram'].includes(k)) publish(k as Key)
+    }
+  }
+</script>
+
+<aside class="objects" aria-label={tr('objects')}>
+  <h2>
+    {tr('objects')}<span class="counter">
+      {ws.meta.docs.reduce((n, d) => n + 1 + Number(!!d.tiers.length) + d.derived.length, 0)}
+    </span><span class="spacer"></span>
+    <Btn icon="add" label={tr('open')} size={20} onclick={() => act('open')} />
+    <Btn icon="side-panel--close" label={tr('objects')} onclick={() => act('objects')} />
+  </h2>
+  <search>
+    <Icon name="search" /><input
+      type="search"
+      aria-label={t('搜索对象', 'Search objects')}
+      placeholder={t('搜索对象', 'Search objects')}
+      bind:value={search}
+    />
+  </search>
+  <div class="object-list scroll">
+    {#each ws.meta.docs as d, i}
+      {#each ['sound', ...(d.tiers.length ? ['grid'] : []), ...d.derived] as k, j}
+        {const name = $derived(
+          k === 'sound' ? d.name : k === 'grid' ? stem(d.name) + '.TextGrid' : stem(d.name) + '.' + k,
+        )}
+        {const active = $derived(ws.picks.includes(d.id + '/' + k))}
+        {#if name.toLowerCase().includes(search.toLowerCase())}
+          <button
+            class={['object', { active }]}
+            aria-pressed={active}
+            onclick={(e) => pick(d, k, e.ctrlKey || e.metaKey || e.shiftKey)}
+            ondblclick={() => {
+              if (k === 'grid') act('tiers')
+              else if (['pitch', 'formants', 'intensity', 'harmonicity', 'pulses'].includes(k)) {
+                act('data')
+                ws.trackFilter = k
+              } else if (!['sound', 'mel', 'bark', 'power', 'spectrogram'].includes(k)) act(k as Key)
+            }}
+          >
+            <span class={'fileicon ' + k}>
+              <Icon
+                name={k === 'sound'
+                  ? 'waveform'
+                  : k === 'grid'
+                    ? 'data-table'
+                    : (icons[k as Key] ?? 'document')}
+                size={20}
+              />
+            </span>
+            <span class="object-text">
+              <span class="row">
+                <span class="truncate">{stem(name)}</span>{name.slice(stem(name).length)}
+              </span>
+              <small>
+                {k === 'sound'
+                  ? 'Sound · ' + fmt(d.duration, 3) + ' s'
+                  : k === 'grid'
+                    ? 'TextGrid · ' + d.tiers.length + t('层', ' tiers')
+                    : tr(k as Key)}
+              </small>
+            </span><small class="number">
+              {ws.meta.docs
+                .slice(0, i)
+                .reduce((n, item) => n + 1 + Number(!!item.tiers.length) + item.derived.length, j + 1)}
+            </small>
+          </button>
+        {/if}
+      {/each}
+    {/each}
+  </div>
+  <div class="row object-tools">
+    <Btn icon="upload" label={tr('open')} onclick={() => act('open')}>{t('导入', 'Import')}</Btn>
+    <span class="spacer"></span>
+    <Btn
+      icon="edit"
+      label={tr('rename')}
+      disabled={!ws.doc}
+      onclick={() => act(ws.object === 'grid' ? 'tiers' : 'rename')}
+    />
+    <Btn icon="trash-can" label={tr('remove')} disabled={!ws.doc} onclick={() => act('remove')} />
+  </div>
+  {#if ws.picked.length > 1}
+    <div class="object-actions">
+      <button class="link" onclick={() => act('dtw')}>{tr('dtw')}</button><button
+        class="link"
+        onclick={() => act('tone')}
+      >
+        {tr('tone')}
+      </button><button class="link" onclick={() => act('batch')}>{tr('batch')}</button>
+    </div>
+  {:else if ws.picks.length > 1}
+    <div class="object-actions">
+      <button class="link" onclick={() => ws.open(ws.picked[0])}>{tr('joint')}</button><button
+        class="link"
+        onclick={() => act('batch')}
+      >
+        {tr('batch')}
+      </button>
+    </div>
+  {/if}
+  <div class="layer-list scroll">
+    <h2>
+      {t('显示图层', 'Layers')}<span class="spacer"></span><Btn
+        icon="settings"
+        label={tr('parameters')}
+        onclick={() => act('parameters')}
+      />
+    </h2>
+    {#each layers as k}
+      <button class="layer" aria-pressed={ws.layers[k]} onclick={() => (ws.layers[k] = !ws.layers[k])}>
+        <span class={'swatch ' + k}></span>{tr(k)}<span class="spacer"></span><Icon
+          name={ws.layers[k] ? 'view' : 'view--off'}
+        />
+      </button>
+    {/each}
+  </div>
+  <button class="action settings" onclick={() => act('parameters')}>
+    {tr('parameters')}<Icon name="audio-console" size={20} />
+  </button>
+</aside>

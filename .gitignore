@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.vite/
+public/fonts/*.woff2
+public/fonts/sc.css
+.temp/
+.cloudflare/
+.env
+.env.*
+!.env.example
+*.lhot
+.idea/
+.vscode/
+*.log

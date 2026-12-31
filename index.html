@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        const v = localStorage.getItem('lhot:color-scheme')
+        if (v === 'light' || v === 'dark')
+          document.querySelector('meta[name="color-scheme"]').content = v
+      } catch {}
+    </script>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#161616" />
+    <link rel="icon" href="/lhot.svg" />
+    <link rel="manifest" href="/app.webmanifest" />
+    <link rel="preload" href="/.vite/400-core.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/.vite/sc.css" />
+    <title>Lhot</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

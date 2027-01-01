@@ -154,7 +154,7 @@
         </strong> Hz
       </div>
     {/each}
-    <div style:--tone="var(--yellow)">
+    <div style:--tone="var(--intensity)">
       <small>{tr('intensity')}</small><strong>{fmt(current?.intensityDb, 1)}</strong> dB
     </div>
   </div>

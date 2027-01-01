@@ -6,6 +6,28 @@ import { mount } from 'svelte'
 import wasm from '@wrinh/ngan/ngan.wasm?url'
 import { init } from './lib/engine'
 import App from './App.svelte'
+import { ui } from './lib/locale.svelte'
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  const sw = navigator.serviceWorker
+  const entry = new URL(import.meta.url).pathname
+  sw.addEventListener('message', ({ data }) => {
+    if (data?.type === 'lhot:activated') ui.updateReady = data.entry !== entry
+  })
+  sw.register('/sw.js', { updateViaCache: 'none' })
+    .then((registration) => {
+      let checked = Date.now()
+      const check = () => {
+        if (document.hidden || !navigator.onLine || Date.now() - checked < 15 * 60_000) return
+        checked = Date.now()
+        registration.update().catch(console.warn)
+      }
+      document.addEventListener('visibilitychange', check)
+      window.addEventListener('online', check)
+      setInterval(check, 15 * 60_000)
+    })
+    .catch(console.warn)
+}
 const target = document.getElementById('app')!
 try {
   const bytes = await (await fetch(wasm)).arrayBuffer()
@@ -19,8 +41,6 @@ try {
     throw Error('js-string')
   init(module)
   mount(App, { target })
-  if (import.meta.env.PROD && 'serviceWorker' in navigator)
-    navigator.serviceWorker.register('/sw.js').catch(console.warn)
 } catch (error) {
   console.error(error)
   target.innerHTML =

@@ -94,6 +94,21 @@ class Workspace {
   progress = $state(0)
   busy = $state(false)
   modal = $state<Key | null>(null)
+  context = $state.raw<{ x: number; y: number; items: Key[]; trigger: HTMLElement } | null>(null)
+  menu(e: MouseEvent, items: Key[]) {
+    e.preventDefault()
+    const trigger = e.currentTarget as HTMLElement
+    trigger.focus({ preventScroll: true })
+    const rect = trigger.getBoundingClientRect()
+    const keyboard = !e.clientX && !e.clientY
+    this.context = {
+      x: keyboard ? rect.left + 12 : e.clientX,
+      y: keyboard ? rect.top + 12 : e.clientY,
+      items,
+      trigger,
+    }
+  }
+  private generation = 0
   message = $state('')
   error = $state('')
   panel = $state('inspector')
@@ -130,8 +145,8 @@ class Workspace {
           pcm.set(d.id, audio)
         }
         this.meta = meta
-        this.picked = [meta.active]
-        this.picks = [meta.active + '/sound']
+        this.picked = meta.active ? [meta.active] : []
+        this.picks = meta.active ? [meta.active + '/sound'] : []
         const saved = meta.docs.find((d) => d.id === meta.active)
         this.override = saved?.path
       } else await this.example()
@@ -152,8 +167,10 @@ class Workspace {
     }
   }
   async example() {
+    const generation = this.generation
     const response = await fetch('/mandarin.wav')
     const [{ samples, sampleRate }] = await readSound(await response.blob(), false, 44100, false)
+    if (generation !== this.generation) return
     const d = this.add('Mandarin_01.wav', samples, sampleRate, demo())
     d.derived = ['pitch', 'formants', 'intensity']
     d.sample = true
@@ -216,6 +233,9 @@ class Workspace {
       this.tracks = null
       this.override = undefined
       this.peaks = []
+      this.picks = []
+      this.picked = []
+      this.busy = false
       this.open(this.meta.tabs.at(-1) ?? '')
     }
   }
@@ -228,6 +248,46 @@ class Workspace {
     dirty.delete(id)
     removed.add(id)
   }
+  removeSelected() {
+    const targets = [...this.picks]
+    const active = this.doc
+    for (const doc of [...this.meta.docs]) {
+      const kinds = targets.filter((k) => k.startsWith(doc.id + '/')).map((k) => k.split('/')[1])
+      if (!kinds.length) continue
+      if (kinds.includes('sound')) {
+        this.remove(doc.id)
+        continue
+      }
+      if (kinds.includes('grid')) this.edit(() => [], doc)
+      doc.derived = doc.derived.filter((k) => !kinds.includes(k))
+      if (kinds.includes('path')) {
+        delete doc.path
+        if (doc === this.doc) this.override = undefined
+      }
+      if (kinds.includes('psola')) delete doc.manipulation
+    }
+    const next = this.doc ?? (active && this.meta.docs[0])
+    if (next) this.open(next.id)
+  }
+  newProject() {
+    this.generation++
+    this.stop()
+    for (const id of pcm.keys()) removed.add(id)
+    pcm.clear()
+    dirty.clear()
+    this.meta = initial()
+    this.picks = []
+    this.picked = []
+    this.object = 'sound'
+    this.tracks = null
+    this.override = undefined
+    this.peaks = []
+    this.sync = this.loop = this.busy = false
+    this.progress = 0
+    this.panel = 'inspector'
+    this.trackFilter = ''
+    this.notify(tr('newProject'))
+  }
   audio(d: Doc) {
     return pcm.get(d.id)!
   }
@@ -235,6 +295,7 @@ class Workspace {
     return archive($state.snapshot(this.meta), pcm)
   }
   async importFiles(files: File[]) {
+    const generation = this.generation
     let opened = 0
     for (const file of files.sort(
       (a, b) => Number(/\.textgrid$/i.test(a.name)) - Number(/\.textgrid$/i.test(b.name)),
@@ -242,6 +303,7 @@ class Workspace {
       try {
         if (/\.lhot$/i.test(file.name)) {
           const pack = await unpack(file)
+          if (generation !== this.generation) return
           const ids = new Map<string, string>()
           for (const doc of pack.meta.docs) {
             const id = crypto.randomUUID()
@@ -255,6 +317,7 @@ class Workspace {
           this.open(ids.get(pack.meta.active)!)
         } else if (/\.textgrid$/i.test(file.name)) {
           const { tiers, duration } = parseGrid(decodeGrid(await file.arrayBuffer()))
+          if (generation !== this.generation) return
           const matches = this.meta.docs.filter((d) =>
             [stem(d.name), stem(d.name).replace(/_[LR]$/, '')].some(
               (v) => v.toLowerCase() === stem(file.name).toLowerCase(),
@@ -271,6 +334,7 @@ class Workspace {
           }
         } else {
           const sounds = await readSound(file, this.channel === 'split', this.target, this.dc)
+          if (generation !== this.generation) return
           sounds.forEach((audio, i) => {
             const name =
               sounds.length === 1
@@ -286,8 +350,7 @@ class Workspace {
     }
     this.message = t('已导入', 'Imported') + ' ' + opened
   }
-  edit(fn: (tiers: Tier[]) => Tier[] | void) {
-    const d = this.doc
+  edit(fn: (tiers: Tier[]) => Tier[] | void, d = this.doc) {
     if (!d) return
     const old = $state.snapshot(d.tiers),
       next = structuredClone(old)
@@ -465,6 +528,16 @@ export function publish(k: Key) {
 export function act(k: Key) {
   const d = ws.doc
   switch (k) {
+    case 'play':
+    case 'pause':
+      ws.play()
+      break
+    case 'close':
+      if (d) ws.closeTab(d.id)
+      break
+    case 'remove':
+      if (ws.picks.length) ws.modal = k
+      break
     case 'open':
       document.getElementById('files')?.click()
       break
@@ -520,9 +593,10 @@ export function act(k: Key) {
             Math.floor(a * d.rate),
             Math.max(Math.floor(a * d.rate) + 1, Math.ceil(b * d.rate)),
           )
+        const history = ws.meta.history
         const row = { Sound: d.name, start: a, end: b, duration: b - a, ...ws.stats }
         compute(pcm, 'stats', b - a)
-          .then((stats) => ws.meta.history.unshift({ ...row, ...stats }))
+          .then((stats) => history.unshift({ ...row, ...stats }))
           .catch((e) => ws.fail(e))
         act('history')
       }

@@ -1,3 +1,4 @@
+import type { detailWindow } from './resolution'
 import {
   createNganWorkerPool,
   createNgan,
@@ -66,6 +67,60 @@ export const defaults = {
 }
 export type Params = typeof defaults
 export type Tracks = MultiAnalysisResult
+export const matrix = (data: Tracks) =>
+  data.spectrogram ?? data.melSpectrogram ?? data.barkSpectrogram ?? data.cpps?.cepstrogram
+
+function spectralOptions(
+  rate: number,
+  o: Params,
+  detail?: NonNullable<ReturnType<typeof detailWindow>>,
+) {
+  const spec = {
+    ...o.spectrogram,
+    maximumFrequency: Math.min(o.spectrogram.maximumFrequency, rate / 2),
+    ...(detail && { timeStep: detail.timeStep, maxTimeColumns: detail.limit }),
+  }
+  return {
+    spectrogram: o.mode === 'Linear' && spec,
+    melSpectrogram: o.mode === 'Mel' && spec,
+    barkSpectrogram: o.mode === 'Bark' && spec,
+    cpps: o.mode === 'CPPS' && {
+      ...o.cpps,
+      includeCepstrogram: true,
+      maxTimeColumns: spec.maxTimeColumns,
+      ...(detail && { timeStep: detail.timeStep }),
+    },
+  }
+}
+
+export async function analyzeWindow(
+  samples: Float32Array,
+  rate: number,
+  params: Params,
+  window: NonNullable<ReturnType<typeof detailWindow>>,
+  signal: AbortSignal,
+) {
+  const client = await pool()
+  signal.throwIfAborted()
+  const part = samples.slice(window.from, window.to)
+  const opts = spectralOptions(rate, params, window)
+  const data =
+    part.length > 30 * rate
+      ? await client.analyzeLongAudio(part, rate, {
+          ...opts,
+          chunkDurationSeconds: 10,
+          retainChunks: false,
+          signal,
+        })
+      : await client.analyze(part, rate, opts)
+  signal.throwIfAborted()
+  const grid = matrix(data)
+  if (!grid?.numberOfTimeFrames) return
+  // Local grid centers are relative to the padded slice. Keep the overview and all track times intact.
+  grid.t1 += window.offset
+  return data
+}
+
 export async function analyze(
   samples: Float32Array,
   rate: number,
@@ -76,22 +131,13 @@ export async function analyze(
 ) {
   const client = await pool()
   signal.throwIfAborted()
-  const { pitch, formants, intensity, harmonicity, mode } = o
-  const spec = { ...o.spectrogram, maximumFrequency: Math.min(o.spectrogram.maximumFrequency, rate / 2) }
   const opts = {
-    pitch,
-    formants,
-    intensity,
-    harmonicity,
+    pitch: o.pitch,
+    formants: o.formants,
+    intensity: o.intensity,
+    harmonicity: o.harmonicity,
     voiceReport: pulses,
-    spectrogram: mode === 'Linear' && spec,
-    melSpectrogram: mode === 'Mel' && spec,
-    barkSpectrogram: mode === 'Bark' && spec,
-    cpps: mode === 'CPPS' && {
-      ...o.cpps,
-      includeCepstrogram: true,
-      maxTimeColumns: spec.maxTimeColumns,
-    },
+    ...spectralOptions(rate, o),
   }
   if (samples.length > rate * 30) {
     return client.analyzeLongAudio(samples, rate, {

@@ -2,7 +2,8 @@
   import { ws, act } from './workspace.svelte'
   import { left, right, tickSize, render, raster, setup, drawRaster } from './canvas'
   import { ruler, waveSplit, defaultWaveRatio, editBox, wheelView } from './timeline'
-  import { analyze } from './engine'
+  import { analyze, analyzeWindow, matrix, type Tracks } from './engine'
+  import { detailWindow } from './resolution'
   import { compute } from './pcm'
   import { clamp, indexAt, isPhonetic } from './grid'
   import { fmt, tr, t, dark, composing, ui, save } from './locale.svelte'
@@ -20,9 +21,39 @@
     hoverY = $state(0),
     anchor: number | null = null
   let chunks = $state.raw<ReturnType<typeof raster>[]>([])
-  let images = $derived.by(() => {
-    const night = dark() && !ws.params.white
-    return ws.tracks ? [raster(ws.tracks, night)] : chunks
+  let detail = $state.raw<Tracks>()
+  const overview = $derived(ws.tracks ? raster(ws.tracks, dark()) : undefined)
+  const images = $derived(detail ? [raster(detail, dark())] : overview ? [overview] : chunks)
+  const step = $derived(detail ? matrix(detail)?.dt : ws.tracks ? matrix(ws.tracks)?.dt : undefined)
+  $effect(() => {
+    detail = undefined
+    const overviewGrid = ws.tracks && matrix(ws.tracks)
+    if (!overviewGrid || !ws.layers.spectrogram) return
+    const audio = ws.samples,
+      rate = d.rate
+    const request = detailWindow(
+      d,
+      audio.length,
+      overviewGrid.dt,
+      width * ratio,
+      ws.params.spectrogram,
+      ws.params.mode,
+    )
+    if (!request) return
+    const params = $state.snapshot(ws.params)
+    const controller = new AbortController()
+    const timer = setTimeout(async () => {
+      try {
+        const result = await analyzeWindow(audio, rate, params, request, controller.signal)
+        if (!controller.signal.aborted && result && matrix(result)!.dt < overviewGrid.dt) detail = result
+      } catch (error) {
+        if (!controller.signal.aborted) ws.fail(error)
+      }
+    }, 140)
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+    }
   })
   $effect(() => {
     function resize() {
@@ -66,7 +97,7 @@
         const data = await analyze(audio, rate, params, pulses, s, (p, c) => {
           if (!s.aborted) {
             ws.progress = p
-            if (c) chunks = [...chunks, raster(c, dark() && !ws.params.white)]
+            if (c) chunks = [...chunks, raster(c, dark())]
           }
         })
         if (!s.aborted) {
@@ -86,8 +117,7 @@
     }
   })
   $effect(() => {
-    if (width > 0 && h > 0)
-      drawRaster(setup(base, w, h, ratio), d, w, h, images, dark() && !ws.params.white)
+    if (width > 0 && h > 0) drawRaster(setup(base, w, h, ratio), d, w, h, images, dark())
   })
   $effect(() => {
     if (width > 0 && h > 0) {
@@ -268,6 +298,12 @@
     onclick={() => ws.undo(true)}
   />
   <span class="spacer"></span>
+  {#if step && ws.layers.spectrogram && width > 530}
+    <small class="time-step" title={t('语谱图每列的时间间隔', 'Time per spectrogram column')}>
+      {fmt(step * 1000, 2)}
+      {t('毫秒/列', 'ms/col')}
+    </small>
+  {/if}
   <Btn icon="Maximize" label={tr('all')} onclick={() => ws.zoom('all')} />
   <Btn icon="ZoomIn" label={tr('zoomIn')} onclick={() => ws.zoom('zoomIn')} />
   <Btn icon="ZoomOut" label={tr('zoomOut')} onclick={() => ws.zoom('zoomOut')} />
@@ -277,8 +313,7 @@
   <Btn icon="Download" label={tr('export')} onclick={() => act('export')} />
 </div>
 <div class="plot" bind:this={host}>
-  <canvas aria-hidden="true" style:color-scheme={ws.params.white ? 'light' : 'inherit'} bind:this={base}
-  ></canvas>
+  <canvas aria-hidden="true" bind:this={base}></canvas>
   <canvas aria-hidden="true" bind:this={grid}></canvas>
   <canvas
     bind:this={top}
@@ -288,6 +323,21 @@
       'Waveform and spectrogram. Arrows move, Shift extends, Space plays',
     )}
     aria-describedby="readout"
+    oncontextmenu={(e) => {
+      if (e.clientX || e.clientY) {
+        const at = time(e)
+        if (at < d.a || at > d.b || d.a === d.b) ws.select(at)
+      }
+      ws.menu(e, [
+        ws.playing ? 'pause' : 'play',
+        ...(d.b > d.a ? ['sel' as const] : []),
+        'all',
+        'measure',
+        'vowels',
+        'slice',
+        'parameters',
+      ])
+    }}
     onpointerdown={pointer}
     onpointermove={(e) => {
       hover = time(e)
@@ -393,6 +443,17 @@
                     { selected, point: tier.point, phonetic: isPhonetic(tier.name, mark.text) },
                   ]}
                   aria-label={mark.text || tr('annotate')}
+                  oncontextmenu={(e) => {
+                    d.tier = i
+                    ws.select(mark.at, tier.point ? mark.at : (tier.marks[j + 1]?.at ?? d.duration))
+                    ws.menu(e, [
+                      ws.playing ? 'pause' : 'play',
+                      'measure',
+                      'vowels',
+                      'tiers',
+                      ...(j > 0 || tier.point ? ['merge' as const] : []),
+                    ])
+                  }}
                   style:left={Math.max(0, x - left) + 'px'}
                   style:width={tier.point
                     ? 'auto'
@@ -416,7 +477,13 @@
                   class="boundary"
                   aria-label={tr('edit') + ' ' + fmt(mark.at, 4)}
                   style:left={x - left + 'px'}
+                  oncontextmenu={(e) => {
+                    d.tier = i
+                    ws.select(mark.at)
+                    ws.menu(e, ['merge', 'snap', 'tiers'])
+                  }}
                   onpointerdown={(e) => {
+                    if (e.button !== 0) return
                     e.currentTarget.setPointerCapture(e.pointerId)
                     d.tier = i
                     ws.select(mark.at)

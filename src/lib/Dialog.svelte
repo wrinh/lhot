@@ -11,6 +11,7 @@
   import Reports from './Reports.svelte'
   import Manipulate from './Manipulate.svelte'
   import RecordView from './RecordView.svelte'
+  import VowelSpace from './VowelSpace.svelte'
   import LiveView from './LiveView.svelte'
   let { kind }: { kind: Key } = $props()
   let dialog: HTMLDialogElement
@@ -33,14 +34,24 @@
   })
   let algorithm = $state('silences'),
     separate = $state(false)
-  const simple = ['settings', 'export', 'rename', 'remove', 'tiers', 'source', 'auto', 'parameters']
+  const simple = [
+    'newProject',
+    'settings',
+    'export',
+    'rename',
+    'remove',
+    'tiers',
+    'source',
+    'auto',
+    'parameters',
+  ]
   const reports = ['data', 'slice', 'history', 'voice', 'ltas', 'cep', 'tone', 'batch', 'mfcc', 'dtw']
   const close = () => dialog.close()
   onMount(() => {
     ws.error = ''
     dialog.showModal()
   })
-  async function submit() {
+  async function submit(saveFirst = false) {
     if (working) return
     working = true
     try {
@@ -58,28 +69,23 @@
         ws.params = $state.snapshot(draft)
         ws.saveParams()
       }
+      if (kind === 'newProject') {
+        if (saveFirst) await ws.archive()
+        if (dialog.open) ws.newProject()
+        close()
+        return
+      }
+      if (kind === 'remove') {
+        ws.removeSelected()
+        close()
+        return
+      }
       if (!doc) {
         close()
         return
       }
       const d = doc
       if (kind === 'rename' && name.trim()) d.name = name.trim()
-      if (kind === 'remove') {
-        if (ws.object === 'grid') {
-          ws.edit(() => [])
-          ws.object = 'sound'
-          ws.picks = [d.id + '/sound']
-        } else if (ws.object !== 'sound') {
-          d.derived = d.derived.filter((k) => k !== ws.object)
-          if (ws.object === 'path') {
-            ws.override = undefined
-            delete d.path
-          }
-          if (ws.object === 'psola') delete d.manipulation
-          ws.object = 'sound'
-          ws.picks = [d.id + '/sound']
-        } else ws.remove(d.id)
-      }
       if (kind === 'export') {
         const a = selection ? d.a : 0,
           b = selection ? d.b : d.duration
@@ -169,7 +175,30 @@
     <span class="spacer"></span><Btn icon="X" size={20} label={tr('close')} onclick={close} />
   </div>
   <div class="body scroll">
-    {#if kind === 'settings'}
+    {#if kind === 'newProject'}
+      <p>
+        {t(
+          '新建空白工程会清空当前工作区的音频、标注和查询历史，保留偏好设置。此操作无法撤销。',
+          'A new project clears audio, annotations and query history from this workspace. Preferences are kept. This cannot be undone.',
+        )}
+      </p>
+    {:else if kind === 'remove'}
+      <p>
+        {ws.picks.some((id) => id.endsWith('/sound'))
+          ? t(
+              '删除所选对象？删除音频也会删除其所有标注和分析对象。',
+              'Delete selected objects? Removing audio also removes its annotations and analyses.',
+            )
+          : t('删除所选对象？', 'Delete selected objects?')}
+      </p>
+      <ul>
+        {#each ws.picks as id}
+          {const [docId, k] = $derived(id.split('/'))}
+          {const audio = $derived(ws.meta.docs.find((d) => d.id === docId)?.name ?? '')}
+          <li>{k === 'sound' ? audio : stem(audio) + '.' + (k === 'grid' ? 'TextGrid' : k)}</li>
+        {/each}
+      </ul>
+    {:else if kind === 'settings'}
       <h3 id="theme-heading">{t('主题', 'Appearance')}</h3>
       <div class="choices preferences" role="radiogroup" aria-labelledby="theme-heading">
         {#each [null, 'light', 'dark'] as v}
@@ -253,6 +282,7 @@
             'scale',
             'energy',
             'filtered',
+            ...(draft.palette === 'Praat' ? [] : ['white']),
           ]}
           options={{ mode: ['Linear', 'Mel', 'Bark', 'CPPS'], palette: ['Praat', 'Viridis', 'Inferno'] }}
         />
@@ -301,20 +331,7 @@
             }}
           />
         </label>
-      {:else if kind === 'remove'}
-        <p>
-          {ws.object === 'sound'
-            ? t(
-                '删除此音频及其所有标注和分析对象？',
-                'Delete this audio with all its annotations and analyses?',
-              )
-            : t('删除所选对象？', 'Remove the selected object?')}
-        </p>
-        <h3>
-          {ws.object === 'sound'
-            ? name
-            : stem(name) + '.' + (ws.object === 'grid' ? 'TextGrid' : ws.object)}
-        </h3>
+      {:else if kind === 'vowels'}<VowelSpace {close} />
       {:else if kind === 'source'}<textarea
           class="source"
           rows="18"
@@ -427,12 +444,22 @@
   {#if ws.error}<p role="alert" class="alert">{ws.error}</p>{/if}
   {#if simple.includes(kind)}
     <div class="dialog-actions row">
-      <button onclick={close}>{tr('close')}</button><button
-        class={kind === 'remove' ? 'danger' : 'primary'}
+      <button onclick={close}>{tr('close')}</button>
+      {#if kind === 'newProject' && (ws.meta.docs.length || ws.meta.history.length)}
+        <button class="primary" disabled={working} onclick={() => submit(true)}>
+          {t('保存并新建', 'Save and create')}
+        </button>
+      {/if}
+      <button
+        class={kind === 'remove' || kind === 'newProject' ? 'danger' : 'primary'}
         disabled={working}
-        onclick={submit}
+        onclick={() => submit()}
       >
-        {working ? '…' : kind === 'export' || kind === 'remove' ? tr(kind) : t('应用', 'Apply')}
+        {working
+          ? '…'
+          : kind === 'export' || kind === 'remove' || kind === 'newProject'
+            ? tr(kind)
+            : t('应用', 'Apply')}
       </button>
     </div>
   {/if}

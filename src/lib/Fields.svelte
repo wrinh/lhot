@@ -29,7 +29,7 @@
     maximumFrequency: '最高频率',
     maxTimeColumns: '最大时间列数',
     range: '动态范围',
-    white: '固定白底',
+    white: 'Praat固定白底',
     energy: '能量加权音强',
     filtered: '滤波自相关',
     mode: '模式',
@@ -121,7 +121,9 @@
       <span>
         {t(
           names[k] ?? k,
-          k.replace(/[A-Z]/g, (m) => ' ' + m.toLowerCase()).replace(/^./, (m) => m.toUpperCase()),
+          k === 'white'
+            ? 'White Praat background'
+            : k.replace(/[A-Z]/g, (m) => ' ' + m.toLowerCase()).replace(/^./, (m) => m.toUpperCase()),
         )}{unit(k)}
       </span>
       {#if options[k]}<select value={values[k]} onchange={(e) => change(k, e.currentTarget.value)}>

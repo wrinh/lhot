@@ -19,6 +19,9 @@
 | `src/lib/workspace.svelte.ts` | 对象、标签、选区、视口、播放、撤销和重做 |
 | `src/lib/decode.ts`、`audio.ts`、`grid.ts`、`storage.ts` | 声道和采样率、WAV编码、TextGrid、IndexedDB与工程归档 |
 | `src/lib/engine.ts`、`pcm.ts`、`pcm.worker.ts`、`trend.ts` | ngan线程池、长音频分块、波形峰值、选区统计和倒谱趋势线 |
+| `src/lib/resolution.ts`、`engine.ts` | 按视口规划局部语谱分析和时间偏移，保留全段测量轨迹 |
+| `src/lib/VowelSpace.svelte`、`vowels.ts` | F1–F2元音空间、区间汇总和数据导出 |
+| `src/lib/plotColors.ts`、`colormaps.ts`、`formants.ts` | 语谱图色表、按底色选择轨迹与描边、共振峰配色 |
 | `src/lib/Editor.svelte`、`canvas.ts`、`Inspector.svelte` | 画布交互、图层、标注和同步测量 |
 | `src/lib/timeline.ts` | 波形与语谱图分隔位置、滚轮缩放和平移、行内编辑框边界 |
 | `src/lib/live.ts`、`LiveView.svelte`、`LivePlot.svelte` | 实时流接入、采集生命周期、最近5秒的声学轨迹及截取 |

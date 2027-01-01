@@ -3,7 +3,8 @@
   import { bandColor } from './formants'
   import { dark, t } from './locale.svelte'
   import { ws } from './workspace.svelte'
-  import { setup } from './canvas'
+  import { plotStyle, spectrogramRamp, trackColors } from './plotColors'
+  import { marker, setup } from './canvas'
   import { clamp } from './grid'
 
   let { frames, current }: { frames: LiveFrame[]; current?: LiveFrame } = $props()
@@ -24,8 +25,9 @@
     const muted = night ? '#bbb' : '#506576'
     const line = night ? '#343434' : '#dce4e9'
     const wave = night ? '#90bbcf' : '#406b85'
-    const pitch = night ? '#79c6f5' : '#176fa6'
-    const intensity = night ? '#efbd62' : '#a86804'
+    const { pitch, intensity } = trackColors(night)
+    const { onDark, outline } = plotStyle(ws.params, night, true)
+    const ramp = spectrogramRamp(ws.params, night).pixels
     const left = 44,
       width = w - left - 34,
       step = width / frameCount
@@ -43,13 +45,11 @@
     }
     c.font = '11px "IBM Plex Sans Variable", sans-serif'
     c.textBaseline = 'middle'
-    pixels.fill(night ? 0xff000000 : 0xffffffff)
+    pixels.fill(ramp[0])
     history.forEach((f, i) => {
       for (let row = 0; row < strip.height; row++) {
         const value = f.spectrum[Math.floor((row * f.spectrum.length) / strip.height)]
-        const gray = night ? value * 0.78 : 255 - value * 0.8
-        pixels[(strip.height - 1 - row) * frameCount + first + i] =
-          0xff000000 | (gray << 16) | (gray << 8) | gray
+        pixels[(strip.height - 1 - row) * frameCount + first + i] = ramp[value]
       }
     })
     raster.putImageData(image, 0, 0)
@@ -79,7 +79,7 @@
     text('100', w - 5, y2 + 10, intensity)
     text('dB', w - 5, (y2 + bottom) / 2, intensity)
     text('0', w - 5, bottom - 7, intensity)
-    const colors = ws.bands.map((visible, i) => (visible ? bandColor(i, night) : null))
+    const colors = ws.bands.map((visible, i) => (visible ? bandColor(i, onDark) : null))
     history.forEach((frame, i) => {
       const amplitude = Math.min(1, frame.peak) * (y1 / 2 - 3)
       c.fillStyle = frame.peak >= 0.99 ? '#d43445' : wave
@@ -88,10 +88,7 @@
       frame.formants.forEach((v, j) => {
         const color = colors[j]
         if (!color || v.frequency <= 0 || v.frequency > maxHz) return
-        c.fillStyle = color
-        c.beginPath()
-        c.arc(x(i), fy(v.frequency), 1.8, 0, Math.PI * 2)
-        c.fill()
+        marker(c, x(i), fy(v.frequency), 1.8, color, outline)
       })
     })
     function curve(get: (f: LiveFrame) => number | null, max: number, color: string) {

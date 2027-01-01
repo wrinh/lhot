@@ -66,11 +66,9 @@
       oklch(from var(--brand) 35% 0.046 h)
     );
     --wave: light-dark(#406b85, #90bbcf);
-    --pitch: light-dark(#176fa6, #79c6f5);
     --red: light-dark(#bc3745, #ff9197);
     --teal: light-dark(#087974, #66d4c3);
     --purple: light-dark(#7656b3, #c2a5f6);
-    --yellow: light-dark(#a86804, #efbd62);
     --radius: 4px;
     --header-height: 2.5rem;
     --tab-height: 2.25rem;
@@ -523,13 +521,13 @@
     --tint: var(--red);
   }
   .intensity {
-    --tint: var(--yellow);
+    --tint: var(--intensity);
   }
   .harmonicity {
-    --tint: var(--teal);
+    --tint: var(--harmonicity);
   }
   .pulses {
-    --tint: var(--purple);
+    --tint: var(--pulses);
   }
   .swatch {
     inline-size: 1.125rem;
@@ -551,7 +549,6 @@
   }
   .swatch.spectrogram {
     height: 0.75rem;
-    background: linear-gradient(90deg, #262626, #c6c6c6);
     border: 1px solid var(--edge);
   }
   .object-actions {
@@ -627,6 +624,11 @@
     border-block-end: 1px solid var(--line);
     overflow: auto;
     scrollbar-width: thin;
+  }
+  .time-step {
+    color: var(--muted);
+    white-space: nowrap;
+    margin-inline-end: 0.5rem;
   }
   .toolbar .btn {
     min-block-size: 1.75rem;
@@ -1001,6 +1003,9 @@
     color: var(--muted);
     white-space: nowrap;
     overflow: clip;
+  }
+  footer strong {
+    color: var(--link);
   }
   footer i {
     block-size: 0.75rem;

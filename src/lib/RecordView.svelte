@@ -116,8 +116,8 @@
       stroke="var(--wave)"
       stroke-width="2"
     />{/each}
-  <path d={plot((f) => f.pitch.frequency, 500)} fill="none" stroke="var(--wave)" stroke-width="2" />
-  <path d={plot((f) => f.intensityDb, 100)} fill="none" stroke="#ffb000" stroke-width="2" />
+  <path d={plot((f) => f.pitch.frequency, 500)} fill="none" stroke="var(--pitch)" stroke-width="2" />
+  <path d={plot((f) => f.intensityDb, 100)} fill="none" stroke="var(--intensity)" stroke-width="2" />
   <path d="M530 20H780V185H620Z" stroke="currentColor" fill="none" />
   <g fill="currentColor">
     <text x="530" y="215">F2 ← 3000 – 500 Hz</text><text x="552" y="45">F1 ↓</text><text x="8" y="215">

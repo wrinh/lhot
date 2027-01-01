@@ -136,6 +136,9 @@
               </div>
             {/if}
           {/each}
+          <button class="link" onclick={() => act('vowels')}>
+            {tr('vowels')}<Icon name="ChartScatter" />
+          </button>
           <button class="link" onclick={() => (more = !more)}>
             {more ? t('收起', 'Show less') : t('显示F4与F5', 'Show F4 & F5')}<Icon name="ChevronDown" />
           </button>

@@ -21,6 +21,7 @@ function readWaveRatio() {
   return value > 0 && value < 1 ? value : defaultWaveRatio
 }
 export const ui = $state({
+  updateReady: false,
   waveRatio: readWaveRatio(),
   density: readDensity(),
   zh: pref('locale') ? pref('locale') === 'zh-CN' : navigator.languages.some((v) => v.startsWith('zh')),
@@ -71,6 +72,10 @@ export const labels = {
   manip: ['操纵', 'Manipulate'],
   query: ['查询', 'Query'],
   view: ['视图', 'View'],
+  newProject: ['新建工程', 'New project'],
+  vowels: ['元音空间图', 'Vowel space'],
+  play: ['播放', 'Play'],
+  pause: ['暂停', 'Pause'],
   open: ['导入文件', 'Import files'],
   record: ['录音', 'Record'],
   live: ['实时分析', 'Live analysis'],

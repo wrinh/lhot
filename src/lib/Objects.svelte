@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ws, layers, act, publish, stem, type Doc } from './workspace.svelte'
-  import { t, tr, fmt, type Key } from './locale.svelte'
+  import { dark, t, tr, fmt, type Key } from './locale.svelte'
+  import { spectrogramRamp } from './plotColors'
   import Btn from './Btn.svelte'
   import FormantSwitches from './FormantSwitches.svelte'
   import Icon from './Icon.svelte'
@@ -16,7 +17,7 @@
     psola: 'AudioWaveform',
     tone: 'ChartLine',
   }
-  function pick(d: Doc, k: string, multi: boolean) {
+  function pick(d: Doc, k: string, multi: boolean, context = false) {
     const id = d.id + '/' + k
     if (multi) {
       ws.picks = ws.picks.includes(id) ? ws.picks.filter((v) => v !== id) : [...ws.picks, id]
@@ -28,7 +29,7 @@
       if (k === 'grid') {
         ws.right = true
         ws.panel = 'inspector'
-        if (innerWidth < 960) ws.left = false
+        if (innerWidth < 960 && !context) ws.left = false
       }
       if (['mel', 'bark', 'power', 'spectrogram'].includes(k)) publish(k as Key)
     }
@@ -62,6 +63,13 @@
           <button
             class={['object', { active }]}
             aria-pressed={active}
+            oncontextmenu={(e) => {
+              if (!active || ws.picks.length === 1) pick(d, k, false, true)
+              if (ws.picks.length > 1) ws.menu(e, ['batch', 'remove'])
+              else if (k === 'sound') ws.menu(e, ['rename', 'vowels', 'export', 'remove'])
+              else if (k === 'grid') ws.menu(e, ['tiers', 'source', 'remove'])
+              else ws.menu(e, ['data', 'parameters', 'remove'])
+            }}
             onclick={(e) => pick(d, k, e.ctrlKey || e.metaKey || e.shiftKey)}
             ondblclick={() => {
               if (k === 'grid') act('tiers')
@@ -111,7 +119,7 @@
       disabled={!ws.doc}
       onclick={() => act(ws.object === 'grid' ? 'tiers' : 'rename')}
     />
-    <Btn icon="Trash2" label={tr('remove')} disabled={!ws.doc} onclick={() => act('remove')} />
+    <Btn icon="Trash2" label={tr('remove')} disabled={!ws.picks.length} onclick={() => act('remove')} />
   </div>
   {#if ws.picked.length > 1}
     <div class="object-actions">
@@ -148,9 +156,12 @@
         </div>
       {:else}
         <button class="layer" aria-pressed={ws.layers[k]} onclick={() => (ws.layers[k] = !ws.layers[k])}>
-          <span class={'swatch ' + k}></span>{tr(k)}<span class="spacer"></span><Icon
-            name={ws.layers[k] ? 'Eye' : 'EyeOff'}
-          />
+          <span
+            class={'swatch ' + k}
+            style:background={k === 'spectrogram'
+              ? spectrogramRamp(ws.params, dark()).gradient
+              : undefined}
+          ></span>{tr(k)}<span class="spacer"></span><Icon name={ws.layers[k] ? 'Eye' : 'EyeOff'} />
         </button>
       {/if}
     {/each}

@@ -2,9 +2,11 @@ import { hzToMel, hzToBark, hzToErb, hzToSemitones } from '@wrinh/ngan'
 import { clamp, isPhonetic } from './grid'
 import { dark, fmt, ui } from './locale.svelte'
 import { ruler, waveSplit } from './timeline'
+import { plotStyle, spectrogramRamp, trackColors } from './plotColors'
 import { bandColor } from './formants'
 import { ws, type Doc } from './workspace.svelte'
-import type { Tracks } from './engine'
+import { matrix, analyzeWindow, type Tracks } from './engine'
+import { detailWindow } from './resolution'
 import { download } from './audio'
 export function tickSize(span: number, width: number) {
   const interval = span / Math.max(2, width / 82)
@@ -35,47 +37,27 @@ export function setup(el: HTMLCanvasElement, width: number, height: number, dpr:
   c.clearRect(0, 0, width, height)
   return c
 }
-const dayTracks = { pitch: '#176fa6', intensity: '#dd941c', harmonicity: '#00897d' }
-const nightTracks = {
-  pitch: '#79c6f5',
-  intensity: '#efbd62',
-  harmonicity: '#66d4c3',
+export function marker(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  color: string,
+  outline: string,
+) {
+  c.beginPath()
+  c.arc(x, y, radius, 0, Math.PI * 2)
+  if (outline) {
+    c.strokeStyle = outline
+    c.lineWidth = 1.8
+    c.stroke()
+  }
+  c.fillStyle = color
+  c.fill()
 }
-const palettes: Record<string, number[][]> = {
-  Viridis: [
-    [68, 1, 84],
-    [59, 82, 139],
-    [33, 145, 140],
-    [94, 201, 98],
-    [253, 231, 37],
-  ],
-  Inferno: [
-    [0, 0, 4],
-    [87, 16, 110],
-    [188, 55, 84],
-    [249, 142, 9],
-    [252, 255, 164],
-  ],
-  Praat: [
-    [255, 255, 255],
-    [12, 12, 12],
-  ],
-}
-function lut(key: string, night: boolean) {
-  const ramp = palettes[key] || palettes.Praat
-  return Uint32Array.from({ length: 256 }, (_, i) => {
-    const f = (ramp.length - 1) * (i / 255)
-    if (key === 'Praat' && night) {
-      const gray = Math.round(216 * f)
-      return 0xff000000 | (gray << 16) | (gray << 8) | gray
-    }
-    const k = Math.min(ramp.length - 2, Math.floor(f))
-    const [r, g, b] = ramp[k].map((v, j) => Math.round(v + (ramp[k + 1][j] - v) * (f - k)))
-    return 0xff000000 | (b << 16) | (g << 8) | r
-  })
-}
+
 export function raster(data: Tracks, night: boolean) {
-  const sg = data.spectrogram ?? data.melSpectrogram ?? data.barkSpectrogram ?? data.cpps?.cepstrogram
+  const sg = matrix(data)
   if (!sg || !sg.numberOfTimeFrames) return
   const w = sg.numberOfTimeFrames,
     power = 'power' in sg,
@@ -89,7 +71,7 @@ export function raster(data: Tracks, night: boolean) {
   const ctx = surface.getContext('2d')!,
     im = ctx.createImageData(w, h),
     buf = new Uint32Array(im.data.buffer)
-  const ramp = lut(ws.params.white ? 'Praat' : ws.params.palette, night)
+  const ramp = spectrogramRamp(ws.params, night).pixels
   const max = power ? sg.maxPower : values.reduce((v, b) => Math.max(v, b), -Infinity),
     range = ws.params.range
   for (let y = 0; y < h; y++)
@@ -115,7 +97,8 @@ export function drawRaster(
 ) {
   const y = waveSplit(h, ui.waveRatio).y,
     width = w - left - right
-  c.fillStyle = night ? '#000000' : 'white'
+  const { marginDark } = plotStyle(ws.params, night, ws.layers.spectrogram)
+  c.fillStyle = marginDark ? '#000000' : 'white'
   c.fillRect(0, y, width + left + right, h - y)
   if (!ws.layers.spectrogram) return
   c.save()
@@ -142,9 +125,10 @@ export function render(
   paint?: CanvasRenderingContext2D,
   print = false,
 ) {
-  const night = !print && dark(),
-    white = print || ws.params.white || !night
-  const colors = white ? dayTracks : nightTracks
+  const night = !print && dark()
+  const { marginDark, colors, onDark, outline } = plotStyle(ws.params, night, ws.layers.spectrogram)
+  const white = !marginDark
+  const axes = trackColors(marginDark)
   const ink = night ? '#b6b6b6' : '#506576',
     line = night ? '#393939' : '#dce4e9',
     base = night ? '#000000' : '#ffffff'
@@ -155,19 +139,33 @@ export function render(
   const x = (at: number) => left + ((at - d.start) * width) / span
   const svg: string[] = []
   const c = paint
-  function path(pts: number[], color: string, weight = 1) {
+  function path(pts: number[], color: string, weight = 1, edge = '', dashed = false) {
     if (pts.length < 4) return
     if (c) {
-      c.lineWidth = weight
-      c.strokeStyle = color
+      if (dashed) c.setLineDash([5, 3])
       c.beginPath()
       c.moveTo(pts[0], pts[1])
       for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1])
+      if (edge) {
+        c.lineJoin = 'round'
+        c.lineWidth = weight + 2
+        c.strokeStyle = edge
+        c.stroke()
+      }
+      c.lineWidth = weight
+      c.strokeStyle = color
       c.stroke()
-    } else
-      svg.push(
-        `<polyline fill="none" stroke="${color}" stroke-width="${weight}" points="${pts.map((v) => Math.round(v * 100) / 100).join(' ')}"/>`,
-      )
+      if (dashed) c.setLineDash([])
+    } else {
+      const points = pts.map((v) => Math.round(v * 100) / 100).join(' ')
+      const dash = dashed ? ' stroke-dasharray="5 3"' : ''
+      const stroke = (col: string, size: number) =>
+        svg.push(
+          `<polyline fill="none" stroke="${col}" stroke-width="${size}" stroke-linejoin="round"${dash} points="${points}"/>`,
+        )
+      if (edge) stroke(edge, weight + 2)
+      stroke(color, weight)
+    }
   }
   function rect(x: number, y: number, w: number, h: number, col: string) {
     if (c) {
@@ -199,7 +197,7 @@ export function render(
     if (i % 5 === 0) {
       if (!paint) text(fmt(time, Math.max(2, 1 - Math.floor(Math.log10(step)))), xx, 12)
       path([xx, ruler, xx, sy], line, 0.6)
-      path([xx, sy, xx, h], white ? '#50657630' : '#ffffff30', 0.6)
+      path([xx, sy, xx, h], !onDark ? '#50657630' : '#ffffff30', 0.6)
     }
   }
   const samples = ws.samples
@@ -246,7 +244,7 @@ export function render(
   if (l.pulses)
     for (const time of data?.voiceReport?.pulses ?? [])
       if (time >= d.start && time <= d.end)
-        path([x(time), ruler, x(time), sy], night ? '#c2a5f6' : '#7656b3', 0.8)
+        path([x(time), ruler, x(time), sy], trackColors(night).pulses, 1)
   const mode = o.mode,
     fmax = Math.min(o.spectrogram.maximumFrequency, d.rate / 2)
   const spec = data?.cpps?.cepstrogram
@@ -259,10 +257,10 @@ export function render(
     const y = sy + ((h - sy) * i) / ticks,
       ty = clamp(y, sy + 11, h - 10)
     text(fmt(max * (1 - i / ticks), 0), left - 8, ty, specInk, 'right')
-    if (i > 0 && i < ticks) path([left, y, w - right, y], white ? '#50657644' : '#ffffff44', 0.6)
+    if (i > 0 && i < ticks) path([left, y, w - right, y], !onDark ? '#50657644' : '#ffffff44', 0.6)
     if (i === 0) text(unit, left - 8, ty + 15, specInk, 'right')
   }
-  const bands = ws.bands.map((visible, i) => (visible ? bandColor(i, !white) : null))
+  const bands = ws.bands.map((visible, i) => (visible ? bandColor(i, onDark) : null))
   if (bands.some(Boolean) && mode !== 'CPPS')
     for (const f of (ws.override ?? data?.formants)?.frames ?? []) {
       if (f.time < d.start || f.time > d.end) continue
@@ -273,12 +271,11 @@ export function render(
         if (color && v.frequency > 0 && v.frequency <= fmax) {
           const a = x(f.time),
             b = h - (scale(v.frequency) / max) * (h - sy)
-          if (c) {
-            c.fillStyle = color
-            c.beginPath()
-            c.arc(a, b, 1.45, 0, Math.PI * 2)
-            c.fill()
-          } else svg.push(`<circle cx="${a}" cy="${b}" r="1.65" fill="${color}"/>`)
+          if (c) marker(c, a, b, 1.55, color, outline)
+          else
+            svg.push(
+              `<circle cx="${a}" cy="${b}" r="1.55" stroke="${outline || 'none'}" stroke-width="1.8" paint-order="stroke" fill="${color}"/>`,
+            )
         }
       }
     }
@@ -290,6 +287,7 @@ export function render(
     max: number,
     col: string,
     weight: number,
+    dashed = false,
   ) {
     let line: number[] = []
     for (
@@ -299,19 +297,19 @@ export function render(
     ) {
       const v = vs[i]
       if (v == null || !Number.isFinite(v) || v < min || v > max) {
-        path(line, col, weight)
+        path(line, col, weight, outline, dashed)
         line = []
         continue
       }
       line.push(x(i * dt + t1), h - ((v - min) / (max - min)) * (h - sy))
     }
-    path(line, col, weight)
+    path(line, col, weight, outline, dashed)
   }
   const it = data?.intensity,
     hn = data?.harmonicity,
     pt = data?.pitch
   if (l.intensity && it) series(it.t1, it.dt, it.values, 40, 100, colors.intensity, 1.8)
-  if (l.harmonicity && hn) series(hn.t1, hn.dt, hn.values, -10, 50, colors.harmonicity, 1.8)
+  if (l.harmonicity && hn) series(hn.t1, hn.dt, hn.values, -10, 50, colors.harmonicity, 1.8, true)
   if (l.pitch) {
     const convert = (v: number) => pitchScale(v, o.scale)
     const min = convert(o.pitch.pitchFloor),
@@ -334,22 +332,21 @@ export function render(
         fmt(o.scale === 'log Hz' ? Math.exp(val) : val, 0),
         w - right + 7,
         clamp(y, sy + 11, h - 10),
-        white ? '#205d86' : '#86c9ec',
+        axes.pitch,
         'left',
       )
     }
-    text(o.scale, w - right + 7, sy + 27, white ? '#205d86' : '#86c9ec', 'left')
+    text(o.scale, w - right + 7, sy + 27, axes.pitch, 'left')
   }
   if (h - sy > 180) {
-    const tint = white ? '#855000' : '#ffb000'
+    const tint = axes.intensity
     if (l.intensity) {
       text('dB', w - right + 7, h - 29, tint, 'left')
       text('70', w - right + 7, (sy + h) / 2 + 16, tint, 'left')
       text('100', w - right + 7, sy + 42, tint, 'left')
       text('40', w - right + 7, h - 44, tint, 'left')
     }
-    if (l.harmonicity)
-      text('HNR', w - right + 7, sy + (h - sy) * 0.25 + 16, white ? '#007d79' : '#3ddbd9', 'left')
+    if (l.harmonicity) text('HNR', w - right + 7, sy + (h - sy) * 0.25 + 16, axes.harmonicity, 'left')
   }
   for (const y of [ruler, sy, h - 0.5]) path([0, y, w, y], y === ruler ? line : specLine)
   for (const xx of [left, w - right]) path([xx, ruler, xx, h], line)
@@ -405,14 +402,30 @@ export async function picture(type: string, print: boolean, selection: boolean) 
   const night = !print && dark(),
     bg = night ? '#000000' : 'white',
     ink = night ? 'white' : '#000000'
-  drawRaster(
-    c,
-    d,
-    w,
-    h,
-    [ws.tracks ? raster(ws.tracks, night && !ws.params.white) : undefined],
-    night && !ws.params.white,
-  )
+  let tracks = ws.tracks
+  const grid = tracks && matrix(tracks)
+  if (grid && ws.layers.spectrogram) {
+    const request = detailWindow(
+      d,
+      ws.samples.length,
+      grid.dt,
+      width * 2,
+      ws.params.spectrogram,
+      ws.params.mode,
+    )
+    if (request) {
+      const detail = await analyzeWindow(
+        ws.samples,
+        d.rate,
+        ws.params,
+        request,
+        new AbortController().signal,
+      )
+      if (ws.doc !== doc || ws.tracks !== tracks) return
+      if (detail && matrix(detail)!.dt < grid.dt) tracks = detail
+    }
+  }
+  drawRaster(c, d, w, h, [tracks ? raster(tracks, night) : undefined], night)
   let svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${total}" viewBox="0 0 ${w} ${total}" font-family="IBM Plex Sans, sans-serif" font-size="12"><rect width="100%" height="100%" fill="${bg}"/><image width="${w}" height="${h}" href="${canvas.toDataURL()}"/>` +
     render(d, w, h, ws.peaks, undefined, print)

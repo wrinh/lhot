@@ -16,6 +16,7 @@
     save,
     type Key,
   } from './lib/locale.svelte'
+  import { trackColors } from './lib/plotColors'
   import Editor from './lib/Editor.svelte'
   import Objects from './lib/Objects.svelte'
   import Inspector from './lib/Inspector.svelte'
@@ -24,12 +25,18 @@
   import Btn from './lib/Btn.svelte'
   $effect(() => {
     document.documentElement.dataset.density = ui.density
+    for (const [layer, color] of Object.entries(trackColors(dark())))
+      document.documentElement.style.setProperty('--' + layer, color)
     document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = dark()
       ? '#000000'
       : '#f5f8fa'
   })
   const groups: [Key, string, Key[]][] = [
-    ['file', 'f', ['open', 'sample', 'record', 'archive', 'export', 'rename', 'remove', 'settings']],
+    [
+      'file',
+      'f',
+      ['newProject', 'open', 'sample', 'record', 'archive', 'export', 'rename', 'remove', 'settings'],
+    ],
     [
       'analysis',
       'a',
@@ -37,6 +44,7 @@
         'live',
         'parameters',
         'publish',
+        'vowels',
         'voice',
         'path',
         'slice',
@@ -59,6 +67,7 @@
     export: 'Ctrl+E',
     insert: 'Enter',
     merge: 'Del',
+    remove: 'Del',
     undo: 'Ctrl+Z',
     redo: 'Ctrl+Y',
     all: 'Home',
@@ -99,8 +108,32 @@
     document.querySelectorAll<HTMLButtonElement>('nav button')[focus]?.focus()
     menu = focus
   }
+  function transport(e: KeyboardEvent) {
+    if (
+      e.key !== ' ' ||
+      !d ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey ||
+      composing(e) ||
+      e.defaultPrevented ||
+      ws.modal ||
+      ws.context ||
+      menu !== -1
+    )
+      return
+    if (
+      (e.target as HTMLElement)?.closest(
+        'input,textarea,select,[contenteditable],summary,[role=menu],[role=separator],[popover]:popover-open',
+      )
+    )
+      return
+    e.preventDefault()
+    e.stopPropagation()
+    if (!e.repeat) ws.play()
+  }
   function key(e: KeyboardEvent) {
-    if (composing(e) || ws.modal || e.defaultPrevented) return
+    if (composing(e) || ws.modal || ws.context || e.defaultPrevented) return
     const k = e.key.toLowerCase()
     if (
       menu !== -1 &&
@@ -132,10 +165,18 @@
         >
       )[k]
     else if (d) {
-      if (e.target instanceof HTMLButtonElement && ['enter', ' '].includes(k)) return
-      if (k === ' ') {
-        e.preventDefault()
-        ws.play()
+      if (k === ' ' || (e.target instanceof HTMLButtonElement && k === 'enter')) return
+      if (k === 'delete') {
+        if (e.repeat || e.altKey) return
+        const target = e.target as HTMLElement
+        if (target.closest('.object-list .object')) {
+          if (!target.closest('.object.active')) return
+          action = 'remove'
+        } else if (target.closest('.plot, .tiers') || target === document.body) action = 'merge'
+        if (action) {
+          e.preventDefault()
+          act(action)
+        }
         return
       }
       if (k === 'enter') {
@@ -153,7 +194,6 @@
       }
       action = (
         {
-          delete: 'merge',
           home: 'all',
           '+': 'zoomIn',
           '=': 'zoomIn',
@@ -175,9 +215,15 @@
       ws.right = false
     }
     ws.start()
-    window.addEventListener('pagehide', () => {
+    const saveOnHide = () => {
       if (ws.ready) ws.store()
-    })
+    }
+    window.addEventListener('pagehide', saveOnHide)
+    window.addEventListener('keydown', transport, true)
+    return () => {
+      window.removeEventListener('pagehide', saveOnHide)
+      window.removeEventListener('keydown', transport, true)
+    }
   })
   $effect(() => {
     save('dc', String(ws.dc))
@@ -294,17 +340,20 @@
               {:else}
                 <Menu.Item
                   value={item}
-                  disabled={!d &&
-                    ![
-                      'record',
-                      'live',
-                      'sample',
-                      'open',
-                      'archive',
-                      'settings',
-                      'objects',
-                      'inspector',
-                    ].includes(item)}
+                  disabled={(item === 'remove' && !ws.picks.length) ||
+                    (item === 'newProject' && !ws.ready) ||
+                    (!d &&
+                      ![
+                        'newProject',
+                        'record',
+                        'live',
+                        'sample',
+                        'open',
+                        'archive',
+                        'settings',
+                        'objects',
+                        'inspector',
+                      ].includes(item))}
                   onSelect={() => toggle(item)}
                 >
                   {tr(item)}<small>{shortcuts[item] ?? ''}</small>
@@ -356,7 +405,14 @@
         {#each ws.meta.tabs as id}
           {const doc = $derived(ws.meta.docs.find((v) => v.id === id)!)}
           <div class={['tab row', { current: d === doc }]}>
-            <button onclick={() => ws.open(id)} aria-current={d === doc ? 'page' : undefined}>
+            <button
+              oncontextmenu={(e) => {
+                ws.open(id)
+                ws.menu(e, ['rename', 'export', 'close'])
+              }}
+              onclick={() => ws.open(id)}
+              aria-current={d === doc ? 'page' : undefined}
+            >
               <Icon name="AudioWaveform" size={20} /><span class="truncate">{doc.name}</span>
             </button>
             <Btn icon="X" label={tr('close') + ' ' + doc.name} onclick={() => ws.closeTab(id)} />
@@ -425,7 +481,47 @@
     {/key}
   {/if}
 </div>
+{#if ws.context}
+  {const popup = ws.context}
+  {#key popup}
+    <Menu.Root
+      defaultOpen
+      positioning={{
+        strategy: 'fixed',
+        placement: 'bottom-start',
+        gutter: 2,
+        getAnchorRect: () => ({ x: popup.x, y: popup.y, width: 0, height: 0 }),
+      }}
+      onOpenChange={({ open }) => {
+        if (!open && ws.context === popup) {
+          ws.context = null
+          if (!ws.modal) popup.trigger.focus({ preventScroll: true })
+        }
+      }}
+    >
+      <Menu.Positioner>
+        <Menu.Content aria-label={t('快捷菜单', 'Context menu')}>
+          {#each popup.items as item}
+            <Menu.Item
+              value={item}
+              onSelect={() => {
+                ws.context = null
+                popup.trigger.focus({ preventScroll: true })
+                act(item)
+              }}
+            >
+              {tr(item)}<small>{shortcuts[item] ?? ''}</small>
+            </Menu.Item>
+          {/each}
+        </Menu.Content>
+      </Menu.Positioner>
+    </Menu.Root>
+  {/key}
+{/if}
 <footer class="row">
+  {#if ui.updateReady}
+    <strong role="status">{t('新版已就绪，刷新生效', 'Update ready. Refresh to apply.')}</strong><i></i>
+  {/if}
   {#if d}
     {#if ws.busy}{t('分析中', 'Analyzing')}<i></i>{/if}
     {fmt(d.rate, 0, true)} Hz<i></i>{t('单声道', 'Mono')}<i></i>{fmt(d.duration, 4)} s

@@ -1,6 +1,8 @@
 import { hzToMel, hzToBark, hzToErb, hzToSemitones } from '@wrinh/ngan'
-import { clamp } from './grid'
-import { dark, fmt } from './locale.svelte'
+import { clamp, isPhonetic } from './grid'
+import { dark, fmt, ui } from './locale.svelte'
+import { ruler, waveSplit } from './timeline'
+import { bandColor } from './formants'
 import { ws, type Doc } from './workspace.svelte'
 import type { Tracks } from './engine'
 import { download } from './audio'
@@ -10,8 +12,7 @@ export function tickSize(span: number, width: number) {
   return ([1, 2, 2.5, 5, 10].find((v) => v * mag >= interval) ?? 10) * mag
 }
 export const left = 50,
-  right = 44,
-  ruler = 31
+  right = 44
 export const pitchScale = (v: number, s: string) =>
   s === 'Mel'
     ? hzToMel(v)
@@ -24,7 +25,6 @@ export const pitchScale = (v: number, s: string) =>
           : s.startsWith('st')
             ? hzToSemitones(v, s === 'st 1' ? 1 : 100)
             : v
-export const waveEnd = (height: number) => ruler + Math.round((height - ruler) * 0.345)
 export function setup(el: HTMLCanvasElement, width: number, height: number, dpr: number) {
   const w = Math.round(width * dpr),
     h = Math.round(height * dpr)
@@ -35,12 +35,11 @@ export function setup(el: HTMLCanvasElement, width: number, height: number, dpr:
   c.clearRect(0, 0, width, height)
   return c
 }
-export const colors = {
-  pitch: '#0f62fe',
-  formants: '#da1e28',
-  intensity: '#ffb000',
-  harmonicity: '#009d9a',
-  pulses: '#8a3ffc',
+const dayTracks = { pitch: '#176fa6', intensity: '#dd941c', harmonicity: '#00897d' }
+const nightTracks = {
+  pitch: '#79c6f5',
+  intensity: '#efbd62',
+  harmonicity: '#66d4c3',
 }
 const palettes: Record<string, number[][]> = {
   Viridis: [
@@ -65,8 +64,11 @@ const palettes: Record<string, number[][]> = {
 function lut(key: string, night: boolean) {
   const ramp = palettes[key] || palettes.Praat
   return Uint32Array.from({ length: 256 }, (_, i) => {
-    let f = (ramp.length - 1) * (i / 255)
-    if (key === 'Praat' && night) f = 1 - f * 0.85
+    const f = (ramp.length - 1) * (i / 255)
+    if (key === 'Praat' && night) {
+      const gray = Math.round(216 * f)
+      return 0xff000000 | (gray << 16) | (gray << 8) | gray
+    }
     const k = Math.min(ramp.length - 2, Math.floor(f))
     const [r, g, b] = ramp[k].map((v, j) => Math.round(v + (ramp[k + 1][j] - v) * (f - k)))
     return 0xff000000 | (b << 16) | (g << 8) | r
@@ -111,9 +113,9 @@ export function drawRaster(
   images: ReturnType<typeof raster>[],
   night: boolean,
 ) {
-  const y = waveEnd(h),
+  const y = waveSplit(h, ui.waveRatio).y,
     width = w - left - right
-  c.fillStyle = night ? '#161616' : 'white'
+  c.fillStyle = night ? '#000000' : 'white'
   c.fillRect(0, y, width + left + right, h - y)
   if (!ws.layers.spectrogram) return
   c.save()
@@ -142,10 +144,11 @@ export function render(
 ) {
   const night = !print && dark(),
     white = print || ws.params.white || !night
-  const ink = night ? '#c6c6c6' : '#525252',
-    line = night ? '#525252' : '#d8dde4',
-    base = night ? '#161616' : '#ffffff'
-  const sy = waveEnd(h),
+  const colors = white ? dayTracks : nightTracks
+  const ink = night ? '#b6b6b6' : '#506576',
+    line = night ? '#393939' : '#dce4e9',
+    base = night ? '#000000' : '#ffffff'
+  const sy = waveSplit(h, ui.waveRatio).y,
     mid = (ruler + sy) / 2,
     span = d.end - d.start,
     width = w - left - right
@@ -184,8 +187,8 @@ export function render(
         `<text x="${x}" y="${y + 4}" fill="${col}" text-anchor="${align === 'center' ? 'middle' : align === 'right' ? 'end' : 'start'}">${escapeXml(label)}</text>`,
       )
   }
-  const specInk = white ? '#525252' : '#c6c6c6',
-    specLine = white ? '#d8dde4' : '#525252'
+  const specInk = white ? '#506576' : '#b6b6b6',
+    specLine = white ? '#dce4e9' : '#393939'
   rect(0, 0, w, sy, base)
   const step = tickSize(span, width)
   text('s', 14, 14)
@@ -196,7 +199,7 @@ export function render(
     if (i % 5 === 0) {
       if (!paint) text(fmt(time, Math.max(2, 1 - Math.floor(Math.log10(step)))), xx, 12)
       path([xx, ruler, xx, sy], line, 0.6)
-      path([xx, sy, xx, h], white ? '#52525230' : '#ffffff30', 0.6)
+      path([xx, sy, xx, h], white ? '#50657630' : '#ffffff30', 0.6)
     }
   }
   const samples = ws.samples
@@ -212,10 +215,10 @@ export function render(
     stride = 2
   }
   const env: number[] = [],
-    vscale = (sy - ruler) * 0.46
+    vscale = Math.min((sy - ruler) * 0.46, mid - ruler - 7)
   const peak = peaks.at(-1)?.reduce((m, v) => Math.max(m, Math.abs(v)), 0.001) ?? 1
   const limit = Math.ceil(peak * 10) / 10
-  for (const v of [-1, 0, 1]) {
+  for (const v of sy - ruler < 44 ? [-1, 1] : [-1, 0, 1]) {
     const y = mid - v * vscale
     text(fmt(v * limit, v ? 1 : 0), left - 8, y, ink, 'right')
     path([left, y, w - right, y], line, v ? 0.5 : 1)
@@ -236,13 +239,14 @@ export function render(
       }
       env.push(left + i / 2, mid - (vscale * max) / limit, left + i / 2, mid - (vscale * min) / limit)
     }
-  path(env, night ? '#78a9ff' : '#0043ce', 1)
+  path(env, night ? '#90bbcf' : '#406b85', 1)
   const data = ws.tracks,
     l = ws.layers,
     o = ws.params
   if (l.pulses)
     for (const time of data?.voiceReport?.pulses ?? [])
-      if (time >= d.start && time <= d.end) path([x(time), ruler, x(time), sy], colors.pulses, 0.8)
+      if (time >= d.start && time <= d.end)
+        path([x(time), ruler, x(time), sy], night ? '#c2a5f6' : '#7656b3', 0.8)
   const mode = o.mode,
     fmax = Math.min(o.spectrogram.maximumFrequency, d.rate / 2)
   const spec = data?.cpps?.cepstrogram
@@ -250,30 +254,33 @@ export function render(
   const max =
     mode === 'CPPS' && spec ? 1000 * (spec.q1 + spec.dq * (spec.numberOfQuefrencyBins - 1)) : scale(fmax)
   const unit = mode === 'Linear' ? 'Hz' : mode === 'CPPS' ? 'ms' : mode
-  const ticks = h - sy > 190 ? 5 : 3
+  const ticks = h - sy > 190 ? 5 : h - sy >= 132 ? 3 : h - sy >= 84 ? 2 : 1
   for (let i = 0; i <= ticks; i++) {
     const y = sy + ((h - sy) * i) / ticks,
       ty = clamp(y, sy + 11, h - 10)
     text(fmt(max * (1 - i / ticks), 0), left - 8, ty, specInk, 'right')
-    if (i > 0 && i < ticks) path([left, y, w - right, y], white ? '#52525244' : '#ffffff44', 0.6)
+    if (i > 0 && i < ticks) path([left, y, w - right, y], white ? '#50657644' : '#ffffff44', 0.6)
     if (i === 0) text(unit, left - 8, ty + 15, specInk, 'right')
   }
-  if (l.formants && mode !== 'CPPS')
+  const bands = ws.bands.map((visible, i) => (visible ? bandColor(i, !white) : null))
+  if (bands.some(Boolean) && mode !== 'CPPS')
     for (const f of (ws.override ?? data?.formants)?.frames ?? []) {
       if (f.time < d.start || f.time > d.end) continue
       const level = data?.intensity
       if (level && (level.values[Math.round((f.time - level.t1) / level.dt)] ?? 0) < 36) continue
-      for (const v of f.formants)
-        if (v.frequency > 0 && v.frequency <= fmax) {
+      for (const [i, v] of f.formants.entries()) {
+        const color = bands[i]
+        if (color && v.frequency > 0 && v.frequency <= fmax) {
           const a = x(f.time),
             b = h - (scale(v.frequency) / max) * (h - sy)
           if (c) {
-            c.fillStyle = colors.formants
+            c.fillStyle = color
             c.beginPath()
             c.arc(a, b, 1.45, 0, Math.PI * 2)
             c.fill()
-          } else svg.push(`<circle cx="${a}" cy="${b}" r="1.65" fill="${colors.formants}"/>`)
+          } else svg.push(`<circle cx="${a}" cy="${b}" r="1.65" fill="${color}"/>`)
         }
+      }
     }
   function series(
     t1: number,
@@ -319,18 +326,19 @@ export function render(
         colors.pitch,
         2.4,
       )
-    for (let i = 0; i <= 4; i++) {
-      const y = sy + (i * (h - sy)) / 4,
-        val = max - (i * (max - min)) / 4
+    const pitchTicks = h - sy >= 176 ? 4 : ticks
+    for (let i = 0; i <= pitchTicks; i++) {
+      const y = sy + (i * (h - sy)) / pitchTicks,
+        val = max - (i * (max - min)) / pitchTicks
       text(
         fmt(o.scale === 'log Hz' ? Math.exp(val) : val, 0),
         w - right + 7,
         clamp(y, sy + 11, h - 10),
-        white ? '#0043ce' : '#78a9ff',
+        white ? '#205d86' : '#86c9ec',
         'left',
       )
     }
-    text(o.scale, w - right + 7, sy + 27, white ? '#0043ce' : '#78a9ff', 'left')
+    text(o.scale, w - right + 7, sy + 27, white ? '#205d86' : '#86c9ec', 'left')
   }
   if (h - sy > 180) {
     const tint = white ? '#855000' : '#ffb000'
@@ -349,6 +357,41 @@ export function render(
 }
 const escapeXml = (v: string) =>
   v.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+
+// SVGs loaded as images cannot resolve the page's fonts. Keep the subset ranges
+// together with their WOFF2 data so PNG rendering and standalone SVG agree.
+async function embeddedCharis() {
+  const rules: Promise<string>[] = []
+  for (const sheet of document.styleSheets) {
+    if (sheet.href && new URL(sheet.href).origin !== location.origin) continue
+    for (const rule of sheet.cssRules) {
+      if (!(rule instanceof CSSFontFaceRule) || !rule.style.fontFamily.includes('Charis SIL')) continue
+      const path = rule.style.getPropertyValue('src').match(/url\(["']?([^"')]+)/)?.[1]
+      if (!path) continue
+      const url = new URL(path, sheet.href || document.baseURI)
+      if (url.origin !== location.origin) continue
+      rules.push(
+        fetch(url).then(async (response) => {
+          if (!response.ok) throw new Error('Charis SIL: ' + response.status)
+          const data = new Uint8Array(await response.arrayBuffer())
+          let binary = ''
+          for (let i = 0; i < data.length; i += 8192)
+            binary += String.fromCharCode(...data.subarray(i, i + 8192))
+          return rule.cssText.replace(path, 'data:font/woff2;base64,' + btoa(binary))
+        }),
+      )
+    }
+  }
+  const license = await fetch('/charis-sil-LICENSE.txt').then((response) => response.text())
+  return (
+    '<metadata>' +
+    escapeXml(license) +
+    '</metadata><style>' +
+    (await Promise.all(rules)).join('\n') +
+    '</style>'
+  )
+}
+
 export async function picture(type: string, print: boolean, selection: boolean) {
   const doc = ws.doc
   if (!doc) return
@@ -360,8 +403,8 @@ export async function picture(type: string, print: boolean, selection: boolean) 
   const canvas = document.createElement('canvas'),
     c = setup(canvas, w, h, 2)
   const night = !print && dark(),
-    bg = night ? '#161616' : 'white',
-    ink = night ? 'white' : '#161616'
+    bg = night ? '#000000' : 'white',
+    ink = night ? 'white' : '#000000'
   drawRaster(
     c,
     d,
@@ -373,6 +416,7 @@ export async function picture(type: string, print: boolean, selection: boolean) 
   let svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${total}" viewBox="0 0 ${w} ${total}" font-family="IBM Plex Sans, sans-serif" font-size="12"><rect width="100%" height="100%" fill="${bg}"/><image width="${w}" height="${h}" href="${canvas.toDataURL()}"/>` +
     render(d, w, h, ws.peaks, undefined, print)
+  let usesCharis = false
   d.tiers.forEach((tier, i) => {
     const y = h + i * 40
     svg += `<text fill="${ink}" x="4" y="${y + 24}">${escapeXml(tier.name)}</text>`
@@ -381,9 +425,13 @@ export async function picture(type: string, print: boolean, selection: boolean) 
       const a = pos(m.at),
         b = pos(tier.marks[j + 1]?.at ?? d.duration)
       if (b <= a) return
-      svg += `<rect x="${a}" y="${y}" width="${b - a}" height="40" fill="none" stroke="${ink}"/><text x="${tier.point ? a : (a + b) / 2}" y="${y + 24}" fill="${ink}" text-anchor="middle">${escapeXml(m.text)}</text>`
+      const phonetic = isPhonetic(tier.name, m.text)
+      if (phonetic) usesCharis = true
+      const font = phonetic ? ' font-family="Charis SIL, IBM Plex Sans, sans-serif" font-size="16"' : ''
+      svg += `<rect x="${a}" y="${y}" width="${b - a}" height="40" fill="none" stroke="${ink}"/><text x="${tier.point ? a : (a + b) / 2}" y="${y + 24}" fill="${ink}" text-anchor="middle"${font}>${escapeXml(m.text)}</text>`
     })
   })
+  if (usesCharis) svg += await embeddedCharis()
   svg += '</svg>'
   if (type === 'svg') return download(d.name + '.svg', svg, 'image/svg+xml')
   const img = new Image()

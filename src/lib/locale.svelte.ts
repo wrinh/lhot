@@ -1,3 +1,5 @@
+import { defaultWaveRatio } from './timeline'
+
 export function pref(key: string) {
   try {
     return localStorage.getItem('lhot:' + key)
@@ -12,23 +14,37 @@ export function save(key: string, value: string | null) {
   } catch {}
 }
 const sys = matchMedia('(prefers-color-scheme: dark)')
+type Density = 'standard' | 'compact'
+const readDensity = (): Density => (pref('density') === 'compact' ? 'compact' : 'standard')
+function readWaveRatio() {
+  const value = Number(pref('wave-ratio'))
+  return value > 0 && value < 1 ? value : defaultWaveRatio
+}
 export const ui = $state({
+  waveRatio: readWaveRatio(),
+  density: readDensity(),
   zh: pref('locale') ? pref('locale') === 'zh-CN' : navigator.languages.some((v) => v.startsWith('zh')),
   scheme: pref('color-scheme'),
   systemDark: sys.matches,
 })
 export const t = (zh: string, en: string) => (ui.zh ? zh : en)
 export const dark = () => (ui.scheme ? ui.scheme === 'dark' : ui.systemDark)
+export function setDensity(value: Density) {
+  ui.density = value
+  save('density', value)
+}
 export function theme(v: string | null) {
   ui.scheme = v
   document.querySelector<HTMLMetaElement>('meta[name=color-scheme]')!.content = v || 'light dark'
   save('color-scheme', v)
 }
 export function toggleTheme() {
-  theme(!dark() === ui.systemDark ? null : dark() ? 'light' : 'dark')
+  theme(dark() ? 'light' : 'dark')
 }
 sys.onchange = () => (ui.systemDark = sys.matches)
 window.addEventListener('storage', (e) => {
+  if (e.key === 'lhot:wave-ratio' || !e.key) ui.waveRatio = readWaveRatio()
+  if (e.key === 'lhot:density' || !e.key) ui.density = readDensity()
   if (e.key === 'lhot:color-scheme' || !e.key) theme(pref('color-scheme'))
   if (e.key === 'lhot:locale') ui.zh = e.newValue === 'zh-CN'
 })
@@ -57,6 +73,7 @@ export const labels = {
   view: ['视图', 'View'],
   open: ['导入文件', 'Import files'],
   record: ['录音', 'Record'],
+  live: ['实时分析', 'Live analysis'],
   settings: ['偏好设置', 'Preferences'],
   export: ['导出', 'Export'],
   archive: ['保存工程', 'Save project'],

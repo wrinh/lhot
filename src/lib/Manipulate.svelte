@@ -3,10 +3,12 @@
   import type { FormantPath, FormantTier } from '@wrinh/ngan'
   import { ws, register, stem, type Doc } from './workspace.svelte'
   import { pool, valid, mean } from './engine'
-  import { fmt, t, tr, type Key } from './locale.svelte'
+  import { bandColor, formantBands } from './formants'
+  import { fmt, t, tr, dark, type Key } from './locale.svelte'
   import { clamp } from './grid'
   import { download } from './audio'
   import Fields from './Fields.svelte'
+  import FormantSwitches from './FormantSwitches.svelte'
   let { kind, d, close }: { kind: Key; d: Doc; close: () => void } = $props()
   type P = { time: number; value: number }
   let form = $state({
@@ -113,10 +115,11 @@
       set.sort((v, u) => v.time - u.time)
     }
   }
-  function pathDots(tier: FormantTier) {
+  function pathDots(tier: FormantTier, band: number) {
     return tier.frames
       .map((f) =>
         f.formants
+          .slice(band, band + 1)
           .filter((v) => v.frequency < 6500)
           .map(
             (v) => 'M' + (f.time / d.duration) * 800 + ' ' + (150 - (150 * v.frequency) / 6500) + 'h1.8',
@@ -231,7 +234,7 @@
         onclick={() => {
           ws.override = selected
           d.path = selected
-          ws.layers.formants = true
+          ws.showFormants()
           close()
         }}
       >
@@ -242,6 +245,7 @@
       </button>{/if}
   </div>
   {#if path && selected}
+    <FormantSwitches />
     <svg
       class="anchors"
       role="img"
@@ -260,7 +264,11 @@
       }}
       onlostpointercapture={() => (start = -1)}
     >
-      <path d={pathDots(selected)} stroke="#da1e28" stroke-width="3" />
+      {#each formantBands as _, b}{#if ws.bands[b]}<path
+            d={pathDots(selected, b)}
+            stroke={bandColor(b, dark())}
+            stroke-width="3"
+          />{/if}{/each}
       {#each choice as k, j}
         <rect
           x={(j * 800) / choice.length}
@@ -276,7 +284,7 @@
         x={(800 * a) / d.duration}
         width={(800 * (b - a)) / d.duration}
         height="152"
-        fill="#4589ff22"
+        fill="var(--selected)"
       />
     </svg>
     <h3>{t('选择候选上限以覆写选区', 'Choose a ceiling to override the selected interval')}</h3>
@@ -284,7 +292,11 @@
       {#each path.candidates as candidate, i}
         <button onclick={() => override(i)}>
           <svg viewBox="0 0 800 150" aria-hidden="true">
-            <path d={pathDots(candidate)} stroke="currentColor" stroke-width="6" />
+            {#each formantBands as _, b}{#if ws.bands[b]}<path
+                  d={pathDots(candidate, b)}
+                  stroke={bandColor(b, dark())}
+                  stroke-width="6"
+                />{/if}{/each}
           </svg>
           {fmt(path.ceilings[i], 0)} Hz · {t('应力', 'Stress')}
           {fmt(mean(path.stress[i].filter(valid)), 3)}
@@ -323,7 +335,7 @@
           x={(800 * a) / d.duration}
           width={(800 * (b - a)) / d.duration}
           height="150"
-          fill="#4589ff22"
+          fill="var(--selected)"
         />
         {#if !i}{#each original as f}{#if f.frequency}<circle
                 cx={(800 * f.time) / d.duration}
@@ -333,7 +345,7 @@
               />{/if}{/each}{/if}
         <polyline
           fill="none"
-          stroke="#4589ff"
+          stroke="var(--wave)"
           stroke-width="2"
           points={set
             .map((p) =>
@@ -345,7 +357,7 @@
             cx={(800 * pt.time) / d.duration}
             cy={150 - (pt.value / (i ? 2 : ceiling)) * 150}
             r="5"
-            fill="#0f62fe"
+            fill="var(--accent)"
           >
             <title>{fmt(pt.time, 4)} s · {fmt(pt.value)}</title>
           </circle>{/each}

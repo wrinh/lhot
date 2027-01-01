@@ -1,5 +1,12 @@
 export type Mark = { at: number; text: string }
 export type Tier = { name: string; point: boolean; marks: Mark[] }
+// Recognize imported phonetic tiers as well as IPA transcriptions in mixed annotations.
+export function isPhonetic(name: string, text: string) {
+  return (
+    /(?:^|[^a-z])ipa(?:$|[^a-z])|音标|phonetic/i.test(name) ||
+    /[\u0250-\u02ff\u1d00-\u1dbf\ua700-\ua71f\u0361ŋθβχⱱ]/u.test(text)
+  )
+}
 export const blank = (name: string, point = false): Tier => ({
   name,
   point,

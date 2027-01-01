@@ -1,14 +1,16 @@
 <script lang="ts">
   import { ws, act } from './workspace.svelte'
-  import { left, right, ruler, tickSize, render, raster, setup, drawRaster } from './canvas'
+  import { left, right, tickSize, render, raster, setup, drawRaster } from './canvas'
+  import { ruler, waveSplit, defaultWaveRatio, editBox, wheelView } from './timeline'
   import { analyze } from './engine'
   import { compute } from './pcm'
-  import { clamp, indexAt } from './grid'
-  import { fmt, tr, t, dark, composing, ui } from './locale.svelte'
+  import { clamp, indexAt, isPhonetic } from './grid'
+  import { fmt, tr, t, dark, composing, ui, save } from './locale.svelte'
   import Btn from './Btn.svelte'
   import Icon from './Icon.svelte'
   let d = $derived(ws.doc!)
   let host: HTMLDivElement, grid: HTMLCanvasElement, base: HTMLCanvasElement, top: HTMLCanvasElement
+  let tiersHost: HTMLDivElement
   let w = $state(0),
     h = $state(0),
     ratio = $state(devicePixelRatio)
@@ -93,6 +95,11 @@
       render(d, w, h, ws.peaks, setup(grid, w, h, ratio))
     }
   })
+  // Resolve the canvas color once per theme, outside the pointer and playback loops.
+  const selectionColor = $derived.by(() => {
+    dark()
+    return getComputedStyle(top).color
+  })
   const px = (time: number) => left + (width * (time - d.start)) / span
   function time(e: MouseEvent) {
     return clamp(
@@ -110,10 +117,10 @@
     c.beginPath()
     c.rect(left - 1, 0, width + 2, h)
     c.clip()
-    const blue = dark() ? '#78a9ff' : '#0f62fe'
-    c.fillStyle = dark() ? '#4589ff33' : '#0f62fe1f'
+    c.fillStyle = selectionColor
+    c.globalAlpha = dark() ? 0.17 : 0.12
     c.fillRect(a, ruler, b - a, h - ruler)
-    c.fillStyle = blue
+    c.globalAlpha = 1
     for (const x of [a, b]) {
       c.fillRect(x - 0.75, ruler - 7, 1.5, h)
       c.fillRect(x - 3, ruler - 8, 6, 8)
@@ -144,21 +151,60 @@
     ws.select(anchor, x)
   }
   function wheel(e: WheelEvent) {
+    const next = wheelView(e, d, width, e.ctrlKey || e.metaKey ? time(e) : d.start)
+    if (!next) return
     e.preventDefault()
-    if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) {
-      const dx = ((e.deltaX || e.deltaY) * span) / width
-      ws.view(d.start + dx, d.end + dx, true)
-    } else {
-      const at = time(e),
-        amount = Math.exp(clamp(e.deltaY, -200, 200) * 0.0025)
-      ws.view(at + (d.start - at) * amount, at + (d.end - at) * amount, true)
-    }
+    if (editing || anchor !== null || resizing || draft) return
+    if (Math.abs(next.start - d.start) < 1e-10 && Math.abs(next.end - d.end) < 1e-10) return
+    ws.view(next.start, next.end, true)
+    if (hover !== null) hover = time(e)
   }
   $effect(() => {
-    const canvas = top
-    canvas.addEventListener('wheel', wheel, { passive: false })
-    return () => canvas.removeEventListener('wheel', wheel)
+    const targets = [host, tiersHost]
+    for (const target of targets) target.addEventListener('wheel', wheel, { passive: false })
+    return () => {
+      for (const target of targets) target.removeEventListener('wheel', wheel)
+    }
   })
+  const split = $derived(waveSplit(h, ui.waveRatio))
+  let resizing = $state<{ id: number; origin: number; initial: number } | null>(null)
+  function setWaveRatio(value: number) {
+    ui.waveRatio = clamp(value, split.min, split.max)
+    save('wave-ratio', String(ui.waveRatio))
+  }
+  function startResize(e: PointerEvent & { currentTarget: HTMLDivElement }) {
+    if (e.button !== 0 || resizing || anchor !== null) return
+    e.preventDefault()
+    e.currentTarget.focus({ preventScroll: true })
+    e.currentTarget.setPointerCapture(e.pointerId)
+    resizing = { id: e.pointerId, origin: e.clientY - split.y, initial: ui.waveRatio }
+    hover = null
+  }
+  function moveResize(e: PointerEvent) {
+    if (resizing?.id !== e.pointerId) return
+    const ratio = (e.clientY - resizing.origin - ruler) / (h - ruler)
+    ui.waveRatio = clamp(ratio, split.min, split.max)
+  }
+  function finishResize(e: PointerEvent) {
+    if (resizing?.id !== e.pointerId) return
+    if (e.type === 'pointerup') setWaveRatio(ui.waveRatio)
+    else ui.waveRatio = resizing.initial
+    resizing = null
+  }
+  function resizeKey(e: KeyboardEvent) {
+    if (composing(e)) return
+    const step = e.shiftKey ? 0.1 : 0.02
+    const values: Record<string, number> = {
+      ArrowUp: split.ratio - step,
+      ArrowDown: split.ratio + step,
+      Home: split.min,
+      End: split.max,
+      Enter: defaultWaveRatio,
+    }
+    if (!Object.hasOwn(values, e.key)) return
+    e.preventDefault()
+    setWaveRatio(values[e.key])
+  }
   let draft = $state<{ tier: number; index: number; at: number } | null>(null)
   let editing = $state(false)
   function drag(e: PointerEvent, i: number, j: number) {
@@ -205,35 +251,30 @@
 </script>
 
 <div class="toolbar row">
-  <Btn icon="cursor--1" label={t('选择工具', 'Selection tool')} active onclick={() => top.focus()} />
-  <Btn icon="add" label={tr('insert') + ' (Enter)'} onclick={() => ws.boundary()} />
-  <Btn icon="cut" label={tr('merge') + ' (Delete)'} onclick={() => ws.boundary(true)} />
+  <Btn icon="MousePointer2" label={t('选择工具', 'Selection tool')} active onclick={() => top.focus()} />
+  <Btn icon="Plus" label={tr('insert') + ' (Enter)'} onclick={() => ws.boundary()} />
+  <Btn icon="Scissors" label={tr('merge') + ' (Delete)'} onclick={() => ws.boundary(true)} />
   <i></i>
   <Btn
-    icon="undo"
+    icon="Undo2"
     label={tr('undo') + ' (Ctrl+Z)'}
     disabled={!d.undo.length}
     onclick={() => ws.undo()}
   />
   <Btn
-    icon="redo"
+    icon="Redo2"
     label={tr('redo') + ' (Ctrl+Y)'}
     disabled={!d.redo.length}
     onclick={() => ws.undo(true)}
   />
   <span class="spacer"></span>
-  <Btn icon="fit-to-screen" label={tr('all')} onclick={() => ws.zoom('all')} />
-  <Btn icon="zoom--in" label={tr('zoomIn')} onclick={() => ws.zoom('zoomIn')} />
-  <Btn icon="zoom--out" label={tr('zoomOut')} onclick={() => ws.zoom('zoomOut')} />
-  <Btn icon="zoom--area" label={tr('sel')} disabled={d.a === d.b} onclick={() => ws.zoom('sel')} />
-  <Btn
-    icon="zoom--reset"
-    label={tr('back')}
-    disabled={!d.views.length}
-    onclick={() => ws.zoom('back')}
-  />
+  <Btn icon="Maximize" label={tr('all')} onclick={() => ws.zoom('all')} />
+  <Btn icon="ZoomIn" label={tr('zoomIn')} onclick={() => ws.zoom('zoomIn')} />
+  <Btn icon="ZoomOut" label={tr('zoomOut')} onclick={() => ws.zoom('zoomOut')} />
+  <Btn icon="ScanSearch" label={tr('sel')} disabled={d.a === d.b} onclick={() => ws.zoom('sel')} />
+  <Btn icon="History" label={tr('back')} disabled={!d.views.length} onclick={() => ws.zoom('back')} />
   <i></i>
-  <Btn icon="download" label={tr('export')} onclick={() => act('export')} />
+  <Btn icon="Download" label={tr('export')} onclick={() => act('export')} />
 </div>
 <div class="plot" bind:this={host}>
   <canvas aria-hidden="true" style:color-scheme={ws.params.white ? 'light' : 'inherit'} bind:this={base}
@@ -260,6 +301,30 @@
     {tr('wave')} / {tr('spectrogram')}
   </canvas>
   {#if w}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (A focusable ARIA separator is a resize widget. Arrow keys, Home, End and Enter adjust it.) -->
+    <div
+      class={['wave-split', { resizing }]}
+      style:top={split.y + 'px'}
+      role="separator"
+      tabindex="0"
+      aria-label={t('波形高度', 'Waveform height')}
+      aria-orientation="horizontal"
+      aria-valuemin={Math.round(split.min * 100)}
+      aria-valuemax={Math.round(split.max * 100)}
+      aria-valuenow={Math.round(split.ratio * 100)}
+      aria-valuetext={Math.round(split.ratio * 100) + '%'}
+      title={t(
+        '拖动或按上下键调整波形高度，双击或按Enter重置',
+        'Drag or use ↑/↓ to resize the waveform. Double-click or press Enter to reset.',
+      )}
+      onpointerdown={startResize}
+      onpointermove={moveResize}
+      onpointerup={finishResize}
+      onpointercancel={finishResize}
+      onlostpointercapture={finishResize}
+      ondblclick={() => setWaveRatio(defaultWaveRatio)}
+      onkeydown={resizeKey}
+    ></div>
     {#each ticks as tick}
       {#if activeTime < d.start || activeTime > d.end || Math.abs(tick.x - px(activeTime)) > 47}
         <span class="axis-tick" style:left={tick.x + 'px'}>{tick.label}</span>
@@ -275,7 +340,7 @@
       ></progress>{/if}
   {/if}
 </div>
-<div class="tiers scroll">
+<div class="tiers scroll" bind:this={tiersHost}>
   {#each d.tiers as tier, i}
     <div class={['tier', { chosen: i === d.tier }]}>
       <button
@@ -306,14 +371,15 @@
           {#if xx >= left && x <= w - right}
             {#if !tier.point || x >= left}
               {#if selected && editing}
+                {const box = $derived(editBox(width, x - left, tier.point ? x - left : xx - left))}
                 <input
-                  class="inline"
+                  class={['inline', { phonetic: isPhonetic(tier.name, mark.text) }]}
                   aria-label={tier.name}
-                  style:left={Math.max(x - left, 0) + 'px'}
-                  style:width={Math.max(42, Math.min(width, xx - left) - Math.max(x - left, 0)) + 'px'}
+                  style:left={box.left + 'px'}
+                  style:width={box.size + 'px'}
                   value={mark.text}
                   onblur={(e) => {
-                    ws.changeText(e.currentTarget.value)
+                    if (e.currentTarget.value !== mark.text) ws.changeText(e.currentTarget.value)
                     editing = false
                   }}
                   onkeydown={(e) => {
@@ -322,7 +388,10 @@
                 />
               {:else}
                 <button
-                  class={['label', { selected, point: tier.point }]}
+                  class={[
+                    'label',
+                    { selected, point: tier.point, phonetic: isPhonetic(tier.name, mark.text) },
+                  ]}
                   aria-label={mark.text || tr('annotate')}
                   style:left={Math.max(0, x - left) + 'px'}
                   style:width={tier.point
@@ -335,11 +404,11 @@
                   ondblclick={() => {
                     editing = true
                     requestAnimationFrame(() =>
-                      document.querySelector<HTMLInputElement>('.inline')?.focus(),
+                      tiersHost.querySelector<HTMLInputElement>('.inline')?.focus(),
                     )
                   }}
                 >
-                  {mark.text}
+                  <span class="truncate">{mark.text}</span>
                 </button>
               {/if}
               {#if j > 0 || tier.point}
@@ -379,7 +448,7 @@
         {/each}
       </div>
       <Btn
-        icon="overflow-menu--horizontal"
+        icon="Ellipsis"
         label={tr('tiers')}
         onclick={() => {
           d.tier = i
@@ -390,7 +459,7 @@
   {/each}
 </div>
 <div class="segments row">
-  <Btn icon="add" label={tr('tiers')} onclick={() => act('tiers')} />
+  <Btn icon="Plus" label={tr('tiers')} onclick={() => act('tiers')} />
   <div class="row">
     {#each segments as pair, i}
       {#if pair[1] > pair[0]}<button
@@ -399,7 +468,7 @@
           style:width={((pair[1] - pair[0]) / span) * 100 + '%'}
           onclick={() => ws.play(pair[0], pair[1])}
         >
-          <Icon name="play--filled" size={12} />{#if ((pair[1] - pair[0]) / span) * width > 76}{fmt(
+          <Icon name="Play" size={12} />{#if ((pair[1] - pair[0]) / span) * width > 76}{fmt(
               pair[1] - pair[0],
               3,
             )} s{/if}
@@ -407,14 +476,14 @@
     {/each}
   </div>
   <Btn
-    icon="play"
+    icon="Play"
     label={t('播放可见窗口', 'Play visible window')}
     onclick={() => ws.play(d.start, d.end)}
   />
 </div>
 <div class="transport row">
   <Btn
-    icon="skip--back--filled"
+    icon="SkipBack"
     label={t('回到起点', 'Go to start')}
     onclick={() => {
       ws.stop()
@@ -424,13 +493,13 @@
   <Btn
     cls="primary"
     size={20}
-    icon={ws.playing ? 'pause' : 'play--filled'}
+    icon={ws.playing ? 'Pause' : 'Play'}
     label={ws.playing ? t('暂停', 'Pause') : t('播放', 'Play') + ' (Space)'}
     onclick={() => ws.play()}
   />
-  <Btn icon="stop--filled" label={t('停止', 'Stop')} onclick={() => ws.stop()} />
+  <Btn icon="Square" label={t('停止', 'Stop')} onclick={() => ws.stop()} />
   <Btn
-    icon="skip--forward--filled"
+    icon="SkipForward"
     label={t('移至结尾', 'Go to end')}
     onclick={() => {
       ws.stop()
@@ -438,7 +507,7 @@
     }}
   />
   <Btn
-    icon="repeat"
+    icon="Repeat"
     active={ws.loop}
     label={t('循环播放', 'Loop')}
     onclick={() => (ws.loop = !ws.loop)}
@@ -449,7 +518,7 @@
   </span>
   <span class="spacer"></span>
   <Btn
-    icon={ws.volume ? 'volume--up' : 'volume--mute'}
+    icon={ws.volume ? 'Volume2' : 'VolumeX'}
     label={t('静音', 'Mute')}
     onclick={() => (ws.volume = ws.volume ? 0 : 0.85)}
   />

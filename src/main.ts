@@ -1,5 +1,6 @@
 import '@fontsource-variable/ibm-plex-sans/standard.css'
 import '@fontsource/ibm-plex-mono/latin-400.css'
+import '@fontsource/charis-sil/400.css'
 import './app.css'
 import { mount } from 'svelte'
 import wasm from '@wrinh/ngan/ngan.wasm?url'

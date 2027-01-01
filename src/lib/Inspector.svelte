@@ -1,7 +1,9 @@
 <script lang="ts">
   import { Tabs } from '@ark-ui/svelte/tabs'
+  import { isPhonetic } from './grid'
   import { ws, act } from './workspace.svelte'
-  import { tr, t, fmt, composing, type Key } from './locale.svelte'
+  import { tr, t, fmt, composing, dark, type Key } from './locale.svelte'
+  import { bandColor } from './formants'
   import { spectrum, type Row } from './engine'
   import Btn from './Btn.svelte'
   import Icon from './Icon.svelte'
@@ -33,6 +35,7 @@
       clearTimeout(timer)
     }
   })
+  const combiningMark = /\p{Mark}/u
   const phones = [
     [
       '辅音',
@@ -68,14 +71,14 @@
     <Tabs.List class="row">
       <Tabs.Trigger value="inspector">{tr('inspector')}</Tabs.Trigger>
       <Tabs.Trigger value="history">{tr('query')}</Tabs.Trigger>
-      <Btn icon="right-panel--close" label={tr('inspector')} onclick={() => act('inspector')} />
+      <Btn icon="PanelRightClose" label={tr('inspector')} onclick={() => act('inspector')} />
     </Tabs.List>
     <Tabs.Content value="inspector" class="scroll">
       {#if d}
         <section>
           <h2>
             {d.b > d.a ? t('选区', 'Selection') : t('游标', 'Cursor')}<span class="spacer"></span><Btn
-              icon="zoom--area"
+              icon="ScanSearch"
               label={tr('sel')}
               onclick={() => act('sel')}
             />
@@ -104,7 +107,7 @@
             {t('声学测量', 'Measurements')}<span class="spacer"></span><small>
               {d.b > d.a ? t('均值', 'Mean') : t('单点', 'Point')}
             </small><Btn
-              icon="copy"
+              icon="Copy"
               label={t('复制读数', 'Copy values')}
               onclick={() => copy(ws.stats)}
             />
@@ -112,7 +115,12 @@
           {#each values as [id, key, unit]}
             {#if more || !['F4', 'F5'].includes(id)}
               <div class="metric">
-                <b class={'dot ' + key}></b>{id === 'Intensity'
+                <b
+                  class={'dot ' + key}
+                  style:--tint={key === 'formants'
+                    ? bandColor(Number(id.slice(1)) - 1, dark())
+                    : undefined}
+                ></b>{id === 'Intensity'
                   ? tr(key)
                   : id === 'HNR'
                     ? 'HNR'
@@ -129,15 +137,13 @@
             {/if}
           {/each}
           <button class="link" onclick={() => (more = !more)}>
-            {more ? t('收起', 'Show less') : t('显示F4与F5', 'Show F4 & F5')}<Icon
-              name="chevron--down"
-            />
+            {more ? t('收起', 'Show less') : t('显示F4与F5', 'Show F4 & F5')}<Icon name="ChevronDown" />
           </button>
         </section>
         <section>
           <h2>
             {tr('slice')}<span class="spacer"></span><Btn
-              icon="maximize"
+              icon="Maximize2"
               label={tr('slice')}
               onclick={() => act('slice')}
             />
@@ -150,10 +156,11 @@
         <section class="annotation">
           <h2>
             {tr('annotate')}<span class="spacer"></span><button class="link" popovertarget="ipa">
-              IPA<Icon name="chevron--down" />
+              IPA<Icon name="ChevronDown" />
             </button>
           </h2>
           <textarea
+            class={{ phonetic: isPhonetic(d.tiers[d.tier]?.name ?? '', text) }}
             bind:this={field}
             aria-label={tr('annotate')}
             disabled={!ws.mark}
@@ -178,7 +185,7 @@
                     field.focus()
                   }}
                 >
-                  {ch}
+                  {combiningMark.test(ch) ? '◌' + ch : ch}
                 </button>{/each}
             {/each}
           </div>
@@ -225,14 +232,14 @@
           </label>
         </details>
         <button class="action" onclick={() => act('voice')}>
-          {tr('voice')}<Icon name="chevron--right" />
+          {tr('voice')}<Icon name="ChevronRight" />
         </button>
       {/if}
     </Tabs.Content>
     <Tabs.Content value="history" class="scroll">
       <section>
         <button class="action primary" disabled={!d} onclick={() => act('measure')}>
-          {tr('measure')}<Icon name="add" />
+          {tr('measure')}<Icon name="Plus" />
         </button>
         <h2>{tr('history')} ({ws.meta.history.length})</h2>
         {#if ws.meta.history.length}<button class="link" onclick={() => (ws.modal = 'history')}>
@@ -243,7 +250,7 @@
         <section>
           <h2>
             {row.Sound}<span class="spacer"></span><Btn
-              icon="copy"
+              icon="Copy"
               label={t('复制TSV', 'Copy TSV')}
               onclick={() => copy(row)}
             />

@@ -1,12 +1,8 @@
 <script lang="ts">
   import { icons, type IconName } from './icons'
   let { name, size = 16 }: { name: IconName; size?: number } = $props()
+  const Glyph = $derived(icons[name])
+  const solid = $derived(['Play', 'Pause', 'Square', 'SkipBack', 'SkipForward'].includes(name))
 </script>
 
-<span
-  aria-hidden="true"
-  class="icon"
-  style:mask-image={'url("' + icons[name] + '")'}
-  style:width={size + 'px'}
-  style:height={size + 'px'}
-></span>
+<Glyph class="icon" aria-hidden="true" {size} strokeWidth={1.8} fill={solid ? 'currentColor' : 'none'} />

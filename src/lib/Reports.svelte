@@ -54,10 +54,10 @@
       h = m[0].length
     canvas.width = 900
     canvas.height = 280
-    ctx.fillStyle = '#161616'
+    ctx.fillStyle = '#000000'
     ctx.fillRect(0, 0, 900, 280)
     if (path) {
-      ctx.strokeStyle = '#78a9ff'
+      ctx.strokeStyle = '#90bbcf'
       ctx.lineWidth = 3
       ctx.beginPath()
       for (const [i, j] of m)

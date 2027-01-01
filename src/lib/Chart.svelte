@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fmt } from './locale.svelte'
+  import { fmt, dark } from './locale.svelte'
   import { valid, type Row } from './engine'
   import { clamp } from './grid'
   let {
@@ -17,7 +17,11 @@
     normalize?: boolean
     svg?: SVGSVGElement
   } = $props()
-  const colors = ['#0f62fe', '#da1e28', '#009d9a', '#8a3ffc', '#ff832b']
+  const colors = $derived(
+    dark()
+      ? ['#90bbcf', '#ff9197', '#66d4c3', '#c2a5f6', '#efbd62']
+      : ['#406b85', '#bc3745', '#087974', '#7656b3', '#a86804'],
+  )
   let width = $state(260),
     height = $state(130),
     cursor = $state(-1)
@@ -82,7 +86,7 @@
       {#if line}
         {#if i === 0 && normalize}<path
             d={line + ' V' + (height - 21) + ' H0 Z'}
-            fill="#4589ff"
+            fill={colors[0]}
             opacity=".12"
           />{/if}
         <path

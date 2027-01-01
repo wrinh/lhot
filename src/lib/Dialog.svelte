@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
-  import { t, tr, ui, theme, fmt, type Key, composing } from './locale.svelte'
+  import { t, tr, ui, theme, setDensity, fmt, type Key, composing } from './locale.svelte'
   import { ws, stem } from './workspace.svelte'
   import { blank, serialize, parseGrid, type Tier } from './grid'
   import { wav, download } from './audio'
@@ -11,6 +11,7 @@
   import Reports from './Reports.svelte'
   import Manipulate from './Manipulate.svelte'
   import RecordView from './RecordView.svelte'
+  import LiveView from './LiveView.svelte'
   let { kind }: { kind: Key } = $props()
   let dialog: HTMLDialogElement
   const doc = untrack(() => ws.doc)
@@ -165,12 +166,12 @@
 >
   <div class="dialog-head row">
     <h2 id="dialog-heading">{tr(kind)}</h2>
-    <span class="spacer"></span><Btn icon="close" size={20} label={tr('close')} onclick={close} />
+    <span class="spacer"></span><Btn icon="X" size={20} label={tr('close')} onclick={close} />
   </div>
   <div class="body scroll">
     {#if kind === 'settings'}
-      <h3>{t('主题', 'Appearance')}</h3>
-      <div class="choices">
+      <h3 id="theme-heading">{t('主题', 'Appearance')}</h3>
+      <div class="choices preferences" role="radiogroup" aria-labelledby="theme-heading">
         {#each [null, 'light', 'dark'] as v}
           <label>
             <input type="radio" name="theme" checked={ui.scheme === v} onchange={() => theme(v)} />{v ===
@@ -182,6 +183,21 @@
                   ' (' +
                   (ui.systemDark ? t('深色', 'Dark') : t('浅色', 'Light')) +
                   ')'}
+          </label>
+        {/each}
+      </div>
+      <h3 id="density-heading">{t('界面密度', 'Display density')}</h3>
+      <div class="choices preferences" role="radiogroup" aria-labelledby="density-heading">
+        {#each ['standard', 'compact'] as density}
+          <label>
+            <input
+              type="radio"
+              name="density"
+              value={density}
+              checked={ui.density === density}
+              onchange={() => setDensity(density === 'compact' ? 'compact' : 'standard')}
+            />
+            {density === 'compact' ? t('紧凑', 'Compact') : t('标准', 'Standard')}
           </label>
         {/each}
       </div>
@@ -271,6 +287,8 @@
       <button class="link" onclick={() => (draft = structuredClone(defaults))}>
         {t('恢复默认值', 'Restore defaults')}
       </button>
+    {:else if kind === 'live'}
+      <LiveView {close} />
     {:else if kind === 'record'}
       <RecordView {close} />
     {:else if doc}

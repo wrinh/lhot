@@ -20,6 +20,9 @@
 | `src/lib/decode.ts`、`audio.ts`、`grid.ts`、`storage.ts` | 声道和采样率、WAV编码、TextGrid、IndexedDB与工程归档 |
 | `src/lib/engine.ts`、`pcm.ts`、`pcm.worker.ts`、`trend.ts` | ngan线程池、长音频分块、波形峰值、选区统计和倒谱趋势线 |
 | `src/lib/Editor.svelte`、`canvas.ts`、`Inspector.svelte` | 画布交互、图层、标注和同步测量 |
+| `src/lib/timeline.ts` | 波形与语谱图分隔位置、滚轮缩放和平移、行内编辑框边界 |
+| `src/lib/live.ts`、`LiveView.svelte`、`LivePlot.svelte` | 实时流接入、采集生命周期、最近5秒的声学轨迹及截取 |
+| `src/lib/formants.ts`、`FormantSwitches.svelte` | F1至F5的配色和独立显示开关 |
 | `src/lib/Reports.svelte`、`Manipulate.svelte`、`RecordView.svelte` | 分析报告和批处理、共振峰路径及重合成、麦克风采集 |
 | `src/lib/locale.svelte.ts` | 中英文词条、数字格式化、主题偏好、输入法事件保护 |
 | `vite.config.ts`、`src/sw.js` | 构建输出、资源清单、离线缓存版本与清理 |
@@ -40,7 +43,9 @@
 - 使用Svelte 5 Runes。将大块PCM、分析矩阵和缓存保留在普通对象或 `$state.raw` 引用中，避免深层响应式代理。
 - 重计算交给ngan线程池或专用Worker。切换音频或参数后，取消旧分块任务并防止过期结果写回当前视图。长音频沿用线性功率聚合和 `retainChunks: false`。
 - 保持栅格、轨迹、交互三层画布对齐。播放和指针移动只更新交互层。修改缩放时同时检查标注、播放范围和图片导出的坐标。
-- 使用Ark UI和既有Carbon风格令牌。新增控件提供中英文名称、键盘操作和可见焦点。普通数值采用等宽数字特性，等宽字体只用于源码。不要在中文与西文之间手工插空格。
+- 共振峰开关只过滤显示与图片导出。保留检查器读数和数据表，避免因切换图层重新计算声学数据。实时分析只保留滑动窗口，停止、取消或关闭时释放媒体轨道、AudioContext和Worklet。测试使用合成音频。
+- 保留Ark UI，使用Lhot语义令牌。面板层级参考Salt，紧凑布局参考Halo。标准与紧凑密度独立于明暗主题，调整尺寸后验证四种组合。新增控件提供中英文名称、键盘操作和可见焦点。普通数值采用等宽数字特性，等宽字体只用于源码。不要在中文与西文之间手工插空格。
+- 音标使用Charis SIL。标注层、编辑框和图片导出复用 `isPhonetic`。调整字体时同时检查IPA面板、组合附加符号与离线SVG、PNG导出。
 - 字体从npm依赖构建，保留许可证。不要提交字体二进制文件、生成的CSS或引入外部字体服务。修改字体后检查三个核心子集和所有备用分片均由本站提供，且离线预缓存只包含核心中文子集。
 - 快捷键应避开表单、模态框和输入法组合阶段，复用 `composing(event)`。修改语言、主题或布局后检查两种语言、浅色与深色，以及窄屏抽屉。
 

@@ -13,10 +13,11 @@
   },
   "dependencies": {
     "@ark-ui/svelte": "5.25.4",
-    "@carbon/icons": "11.94.0",
     "@fontsource-variable/ibm-plex-sans": "^6.0.2",
+    "@fontsource/charis-sil": "6.0.2",
     "@fontsource/ibm-plex-mono": "^6.0.2",
     "@ibm/plex-sans-sc": "1.1.0",
+    "@lucide/svelte": "1.98.0",
     "@wrinh/ngan": "0.6.0",
     "fflate": "^0.8.4",
     "music-metadata": "^13.11.0",

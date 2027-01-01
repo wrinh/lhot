@@ -15,8 +15,9 @@ import { nearestZero } from './audio'
 import { defaults, measurements, type Tracks, type Row } from './engine'
 import { archive, persist, read, unpack } from './storage'
 import { t, tr, pref, save, type Key } from './locale.svelte'
+import { defaultBands } from './formants'
 export const layers = ['spectrogram', 'pitch', 'formants', 'intensity', 'harmonicity', 'pulses'] as const
-export type Layer = (typeof layers)[number]
+export type Layer = Exclude<(typeof layers)[number], 'formants'>
 export type Range = [number, number]
 export type Doc = {
   id: string
@@ -76,10 +77,13 @@ class Workspace {
       : {}
   })
   params = $state(structuredClone(defaults))
+  bands = $state(defaultBands())
+  showFormants() {
+    if (!this.bands.some(Boolean)) this.bands = defaultBands()
+  }
   layers = $state<Record<Layer, boolean>>({
     spectrogram: true,
     pitch: true,
-    formants: true,
     intensity: true,
     harmonicity: false,
     pulses: false,
@@ -449,7 +453,8 @@ export function publish(k: Key) {
   if (modes[k]) {
     ws.params.mode = modes[k]!
     ws.layers.spectrogram = true
-  } else if (layers.includes(k as Layer)) ws.layers[k as Layer] = true
+  } else if (k === 'formants') ws.showFormants()
+  else if (layers.includes(k as Layer)) ws.layers[k as Layer] = true
   register(k)
   if (ws.doc) {
     ws.object = k

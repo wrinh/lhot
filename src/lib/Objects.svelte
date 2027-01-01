@@ -2,18 +2,19 @@
   import { ws, layers, act, publish, stem, type Doc } from './workspace.svelte'
   import { t, tr, fmt, type Key } from './locale.svelte'
   import Btn from './Btn.svelte'
+  import FormantSwitches from './FormantSwitches.svelte'
   import Icon from './Icon.svelte'
   import type { IconName } from './icons'
   let search = $state('')
 
   const icons: Partial<Record<Key, IconName>> = {
-    pitch: 'chart--line',
-    formants: 'chart--scatter',
-    intensity: 'chart--area',
-    spectrogram: 'audio-console',
-    mfcc: 'data-table',
-    psola: 'waveform',
-    tone: 'chart--line',
+    pitch: 'ChartLine',
+    formants: 'ChartScatter',
+    intensity: 'ChartArea',
+    spectrogram: 'SlidersVertical',
+    mfcc: 'Table2',
+    psola: 'AudioWaveform',
+    tone: 'ChartLine',
   }
   function pick(d: Doc, k: string, multi: boolean) {
     const id = d.id + '/' + k
@@ -39,11 +40,11 @@
     {tr('objects')}<span class="counter">
       {ws.meta.docs.reduce((n, d) => n + 1 + Number(!!d.tiers.length) + d.derived.length, 0)}
     </span><span class="spacer"></span>
-    <Btn icon="add" label={tr('open')} size={20} onclick={() => act('open')} />
-    <Btn icon="side-panel--close" label={tr('objects')} onclick={() => act('objects')} />
+    <Btn icon="Plus" label={tr('open')} size={20} onclick={() => act('open')} />
+    <Btn icon="PanelLeftClose" label={tr('objects')} onclick={() => act('objects')} />
   </h2>
   <search>
-    <Icon name="search" /><input
+    <Icon name="Search" /><input
       type="search"
       aria-label={t('搜索对象', 'Search objects')}
       placeholder={t('搜索对象', 'Search objects')}
@@ -73,10 +74,10 @@
             <span class={'fileicon ' + k}>
               <Icon
                 name={k === 'sound'
-                  ? 'waveform'
+                  ? 'AudioWaveform'
                   : k === 'grid'
-                    ? 'data-table'
-                    : (icons[k as Key] ?? 'document')}
+                    ? 'Table2'
+                    : (icons[k as Key] ?? 'File')}
                 size={20}
               />
             </span>
@@ -102,15 +103,15 @@
     {/each}
   </div>
   <div class="row object-tools">
-    <Btn icon="upload" label={tr('open')} onclick={() => act('open')}>{t('导入', 'Import')}</Btn>
+    <Btn icon="Upload" label={tr('open')} onclick={() => act('open')}>{t('导入', 'Import')}</Btn>
     <span class="spacer"></span>
     <Btn
-      icon="edit"
+      icon="Pencil"
       label={tr('rename')}
       disabled={!ws.doc}
       onclick={() => act(ws.object === 'grid' ? 'tiers' : 'rename')}
     />
-    <Btn icon="trash-can" label={tr('remove')} disabled={!ws.doc} onclick={() => act('remove')} />
+    <Btn icon="Trash2" label={tr('remove')} disabled={!ws.doc} onclick={() => act('remove')} />
   </div>
   {#if ws.picked.length > 1}
     <div class="object-actions">
@@ -134,20 +135,27 @@
   <div class="layer-list scroll">
     <h2>
       {t('显示图层', 'Layers')}<span class="spacer"></span><Btn
-        icon="settings"
+        icon="Settings"
         label={tr('parameters')}
         onclick={() => act('parameters')}
       />
     </h2>
     {#each layers as k}
-      <button class="layer" aria-pressed={ws.layers[k]} onclick={() => (ws.layers[k] = !ws.layers[k])}>
-        <span class={'swatch ' + k}></span>{tr(k)}<span class="spacer"></span><Icon
-          name={ws.layers[k] ? 'view' : 'view--off'}
-        />
-      </button>
+      {#if k === 'formants'}
+        <div class="band-layer">
+          {tr(k)}
+          <FormantSwitches />
+        </div>
+      {:else}
+        <button class="layer" aria-pressed={ws.layers[k]} onclick={() => (ws.layers[k] = !ws.layers[k])}>
+          <span class={'swatch ' + k}></span>{tr(k)}<span class="spacer"></span><Icon
+            name={ws.layers[k] ? 'Eye' : 'EyeOff'}
+          />
+        </button>
+      {/if}
     {/each}
   </div>
   <button class="action settings" onclick={() => act('parameters')}>
-    {tr('parameters')}<Icon name="audio-console" size={20} />
+    {tr('parameters')}<Icon name="SlidersVertical" size={20} />
   </button>
 </aside>

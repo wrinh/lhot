@@ -11,6 +11,7 @@
     composing,
     dark,
     toggleTheme,
+    setDensity,
     pref,
     save,
     type Key,
@@ -21,12 +22,31 @@
   import Dialog from './lib/Dialog.svelte'
   import Icon from './lib/Icon.svelte'
   import Btn from './lib/Btn.svelte'
+  $effect(() => {
+    document.documentElement.dataset.density = ui.density
+    document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = dark()
+      ? '#000000'
+      : '#f5f8fa'
+  })
   const groups: [Key, string, Key[]][] = [
     ['file', 'f', ['open', 'sample', 'record', 'archive', 'export', 'rename', 'remove', 'settings']],
     [
       'analysis',
       'a',
-      ['parameters', 'publish', 'voice', 'path', 'slice', 'ltas', 'cep', 'tone', 'batch', 'mfcc', 'dtw'],
+      [
+        'live',
+        'parameters',
+        'publish',
+        'voice',
+        'path',
+        'slice',
+        'ltas',
+        'cep',
+        'tone',
+        'batch',
+        'mfcc',
+        'dtw',
+      ],
     ],
     ['annotate', 't', ['tiers', 'insert', 'merge', 'snap', 'undo', 'redo', 'auto', 'source']],
     ['manip', 'm', ['psola', 'gender']],
@@ -254,7 +274,7 @@
                   lazyMount
                   unmountOnExit
                 >
-                  <Menu.TriggerItem>{tr(item)}<Icon name="chevron--right" /></Menu.TriggerItem>
+                  <Menu.TriggerItem>{tr(item)}<Icon name="ChevronRight" /></Menu.TriggerItem>
                   <Menu.Positioner>
                     <Menu.Content>
                       {#each ['pitch', 'formants', 'intensity', 'harmonicity', 'pulses', 'spectrogram', 'mel', 'bark', 'power'] as track}
@@ -277,6 +297,7 @@
                   disabled={!d &&
                     ![
                       'record',
+                      'live',
                       'sample',
                       'open',
                       'archive',
@@ -296,26 +317,38 @@
     {/each}
   </nav>
   <span class="spacer"></span>
+  <button class="live-trigger" aria-label={tr('live')} title={tr('live')} onclick={() => act('live')}>
+    <Icon name="AudioWaveform" size={18} /><span>{tr('live')}</span>
+  </button>
   <button class="record" onclick={() => act('record')}><b></b>{tr('record')}</button>
   <Btn
-    icon={dark() ? 'light' : 'moon'}
+    icon="ListChevronsUpDown"
+    size={18}
+    active={ui.density === 'compact'}
+    label={ui.density === 'standard'
+      ? t('切换到紧凑布局', 'Switch to compact density')
+      : t('切换到标准布局', 'Switch to standard density')}
+    onclick={() => setDensity(ui.density === 'standard' ? 'compact' : 'standard')}
+  />
+  <Btn
+    icon={dark() ? 'Sun' : 'Moon'}
     size={20}
     label={t('切换主题', 'Toggle theme')}
     onclick={toggleTheme}
   />
   <Btn
-    icon="translate"
+    icon="Languages"
     size={20}
     label={t('切换为英文', 'Switch to Chinese')}
     onclick={() => (ui.zh = !ui.zh)}
   />
-  <Btn icon="settings" size={20} label={tr('settings')} onclick={() => act('settings')} />
+  <Btn icon="Settings" size={20} label={tr('settings')} onclick={() => act('settings')} />
 </header>
 {#snippet workspace()}
   <main>
     <div class="tabs row">
       {#if !ws.left || small}<Btn
-          icon="side-panel--open"
+          icon="PanelLeftOpen"
           label={tr('objects')}
           onclick={() => toggle('objects')}
         />{/if}
@@ -324,22 +357,22 @@
           {const doc = $derived(ws.meta.docs.find((v) => v.id === id)!)}
           <div class={['tab row', { current: d === doc }]}>
             <button onclick={() => ws.open(id)} aria-current={d === doc ? 'page' : undefined}>
-              <Icon name="waveform" size={20} /><span class="truncate">{doc.name}</span>
+              <Icon name="AudioWaveform" size={20} /><span class="truncate">{doc.name}</span>
             </button>
-            <Btn icon="close" label={tr('close') + ' ' + doc.name} onclick={() => ws.closeTab(id)} />
+            <Btn icon="X" label={tr('close') + ' ' + doc.name} onclick={() => ws.closeTab(id)} />
           </div>
         {/each}
       </div>
-      <Btn icon="add" label={tr('open')} onclick={() => act('open')} />
+      <Btn icon="Plus" label={tr('open')} onclick={() => act('open')} />
       <span class="spacer"></span>
       <Btn
-        icon={ws.sync ? 'locked' : 'unlocked'}
+        icon={ws.sync ? 'Lock' : 'LockOpen'}
         label={tr('lock')}
         active={ws.sync}
         onclick={() => act('lock')}
       />
       {#if !ws.right || small}<Btn
-          icon="right-panel--open"
+          icon="PanelRightOpen"
           label={tr('inspector')}
           onclick={() => toggle('inspector')}
         />{/if}
@@ -348,10 +381,10 @@
       {#key d.id}<Editor />{/key}
     {:else if ws.ready}
       <div class="empty">
-        <Icon name="waveform" size={48} />
+        <Icon name="AudioWaveform" size={48} />
         <h2>{t('拖放音频或工程到此处', 'Drop audio or a project here')}</h2>
         <button class="action primary" onclick={() => act('open')}>
-          {tr('open')}<Icon name="upload" />
+          {tr('open')}<Icon name="Upload" />
         </button>
         <button class="link" onclick={() => act('sample')}>{tr('sample')}</button>
       </div>
@@ -405,7 +438,7 @@
 </footer>
 <span class="sr" aria-live="polite">{announce}</span>
 {#if ws.error && !ws.modal}<div class="error row" role="alert">
-    {ws.error}<Btn icon="close" label={tr('close')} onclick={() => (ws.error = '')} />
+    {ws.error}<Btn icon="X" label={tr('close')} onclick={() => (ws.error = '')} />
   </div>{/if}
 {#if drag}<div class="drop">{tr('open')}</div>{/if}
 {#if ws.modal}{#key ws.modal}<Dialog kind={ws.modal} />{/key}{/if}

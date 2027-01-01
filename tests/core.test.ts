@@ -1,7 +1,23 @@
 import { test, expect } from 'bun:test'
-import { demo, parseGrid, serialize, decodeGrid, blank, insert, removeBoundary } from '../src/lib/grid'
+import {
+  demo,
+  parseGrid,
+  serialize,
+  decodeGrid,
+  blank,
+  insert,
+  removeBoundary,
+  isPhonetic,
+} from '../src/lib/grid'
 import { wav, nearestZero, peakLevels } from '../src/lib/audio'
 import { mean, measurements } from '../src/lib/engine'
+test('phonetic tier names and IPA symbols use the phonetic font', () => {
+  for (const name of ['IPA', 'speaker_ipa', 'IPA-1', '音标', 'Phonetic'])
+    expect(isPhonetic(name, 'ta')).toBe(true)
+  for (const text of ['paɪ˧˥', 't͡s', 'ɕjoʊ˥˩', 'ʰ']) expect(isPhonetic('notes', text)).toBe(true)
+  expect(isPhonetic('participant', '白')).toBe(false)
+  expect(isPhonetic('words', 'café')).toBe(false)
+})
 for (const short of [false, true])
   test('TextGrid round trip ' + short, () => {
     const ts = demo()

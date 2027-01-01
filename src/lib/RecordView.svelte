@@ -113,10 +113,10 @@
 >
   {#each wave as v, i}<path
       d={'M' + (i * 500) / 180 + ' ' + (45 - v * 42) + 'v' + v * 84}
-      stroke="#4589ff"
+      stroke="var(--wave)"
       stroke-width="2"
     />{/each}
-  <path d={plot((f) => f.pitch.frequency, 500)} fill="none" stroke="#4589ff" stroke-width="2" />
+  <path d={plot((f) => f.pitch.frequency, 500)} fill="none" stroke="var(--wave)" stroke-width="2" />
   <path d={plot((f) => f.intensityDb, 100)} fill="none" stroke="#ffb000" stroke-width="2" />
   <path d="M530 20H780V185H620Z" stroke="currentColor" fill="none" />
   <g fill="currentColor">

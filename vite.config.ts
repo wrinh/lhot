@@ -2,15 +2,8 @@ import { defineConfig } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { generatePlex } from './build/plex.ts'
 export default defineConfig({
   plugins: [
-    {
-      name: 'lhot-plex',
-      async config(_, env) {
-        if (!env.isPreview) await generatePlex()
-      },
-    },
     {
       name: 'lhot-switch-polyfill',
       transform(code, id) {
@@ -44,13 +37,7 @@ export default defineConfig({
       },
       closeBundle() {
         const files = readdirSync('dist', { recursive: true, withFileTypes: true })
-          .filter(
-            (f) =>
-              f.isFile() &&
-              f.name !== 'sw.js' &&
-              f.name !== '_headers' &&
-              !f.name.startsWith('IBMPlexSansSC-'),
-          )
+          .filter((f) => f.isFile() && f.name !== 'sw.js' && f.name !== '_headers')
           .map((f) => (f.parentPath + '/' + f.name).replaceAll('\\', '/').replace(/^dist/, ''))
           .map((path) => (path === '/index.html' ? '/' : path))
         const html = readFileSync('dist/index.html', 'utf8')
@@ -74,10 +61,10 @@ export default defineConfig({
         const csp = [
           "default-src 'self'",
           `script-src 'self' ${scriptHashes.join(' ')} 'wasm-unsafe-eval'`.replace(/\s+/g, ' '),
-          "style-src 'self' 'unsafe-inline'",
+          "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
           "img-src 'self' data: blob:",
-          "font-src 'self' data:",
-          "connect-src 'self'",
+          "font-src 'self' data: https://fonts.gstatic.com",
+          "connect-src 'self' https://fonts.gstatic.com",
           "media-src 'self' blob:",
           "worker-src 'self'",
           "object-src 'none'",

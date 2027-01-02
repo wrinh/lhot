@@ -76,7 +76,6 @@ test('unvoiced frames excluded, dB mean and energy mean differ', () => {
   expect(measurements(tracks, 0, 0.5, true).Intensity).toBeCloseTo(67.03, 1)
 })
 import { fitTrend } from '../src/lib/trend'
-import { subtractRange } from '../build/plex'
 for (const method of ['robust', 'robust_slow', 'least_squares'])
   test('cepstral trend ' + method, () => {
     expect(fitTrend(Float32Array.of(1, 7, 2, 9, 3, 11, 4, 13), method)).toEqual({
@@ -84,9 +83,3 @@ for (const method of ['robust', 'robust_slow', 'least_squares'])
       intercept: 5,
     })
   })
-test('font unicode-range subtraction keeps fallback disjoint from core glyphs', () => {
-  expect(subtractRange('U+4e00-4e05, U+4e10', new Set([0x4e00, 0x4e02, 0x4e03, 0x4e10]))).toBe(
-    'U+4e01,U+4e04-4e05',
-  )
-  expect(subtractRange('U+4e00', new Set([0x4e00]))).toBe('')
-})

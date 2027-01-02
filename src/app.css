@@ -41,8 +41,8 @@
   :root {
     color-scheme: light dark;
     text-autospace: normal;
-    --font-sans: 'IBM Plex Sans Variable', 'IBM Plex Sans', 'IBM Plex Sans SC', system-ui, sans-serif;
-    --font-mono: 'IBM Plex Mono', monospace;
+    --font-sans: 'Inter', 'Noto Sans SC', system-ui, sans-serif;
+    --font-mono: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
     --font-ipa: 'Charis SIL', var(--font-sans);
     --paper: #f0efeb;
     --paper-h: 95.1;

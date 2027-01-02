@@ -43,7 +43,7 @@
       c.textAlign = align
       c.fillText(s, at, y)
     }
-    c.font = '11px "IBM Plex Sans Variable", sans-serif'
+    c.font = '11px "Inter", "Noto Sans SC", sans-serif'
     c.textBaseline = 'middle'
     pixels.fill(ramp[0])
     history.forEach((f, i) => {

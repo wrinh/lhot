@@ -145,9 +145,7 @@ Lhot使用Svelte 5 Runes、TypeScript、Ark UI和自有设计令牌。工作台�
 
 ### 字体与离线缓存
 
-站点自行托管所有字体。启动开发服务器或构建时，[字体生成脚本](build/plex.ts)从源码提取中文界面用字，使用npm包 `@ibm/plex-sans-sc` 和 `subset-font` 生成400、500、600三个字重的核心子集。其余汉字沿用包内的分片和 `unicode-range` 映射。所有分片随站点发布，浏览器无需访问外部字体服务。
-
-首屏预加载400字重的核心子集。离线缓存包含三个核心子集，其他分片在首次使用时缓存。离线输入未缓存的生僻字时，浏览器会尝试使用系统字体。修改界面文案后，重启开发服务器或重新构建即可更新字表。
+界面字体通过Google Fonts引入 `Inter` 与 `Noto Sans SC` 可变字体，音标使用 `Charis SIL`。在Cloudflare Pages生产环境下可配合Cloudflare Fonts改写为同源 `/cf-fonts/`，Service Worker会在首次加载后按需缓存 `/cf-fonts/` 字体分片。离线输入未缓存的生僻字时，浏览器会回退到系统字体。
 
 ### 部署
 
@@ -155,4 +153,4 @@ Cloudflare Pages从 `main` 分支自动构建，命令为 `bun run build`，发�
 
 ## 许可
 
-项目采用[GPL-3.0-or-later](LICENSE)。第三方资源许可见[IBM Plex](public/fonts/LICENSE.txt)、[Charis SIL](public/charis-sil-LICENSE.txt)和[Lucide图标](public/lucide-LICENSE.txt)。
+项目采用[GPL-3.0-or-later](LICENSE)。第三方资源许可见[Charis SIL](public/charis-sil-LICENSE.txt)和[Lucide图标](public/lucide-LICENSE.txt)。

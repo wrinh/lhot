@@ -166,7 +166,7 @@ export function render(
     if (c) {
       c.textBaseline = 'middle'
       c.textAlign = align
-      c.font = '400 0.75rem "IBM Plex Sans Variable", sans-serif'
+      c.font = '400 0.75rem "Inter", "Noto Sans SC", sans-serif'
       c.fillStyle = col
       c.fillText(label, x, y)
     } else
@@ -347,15 +347,23 @@ const escapeXml = (v: string) =>
 // SVGs loaded as images cannot resolve the page's fonts. Keep the subset ranges
 // together with their WOFF2 data so PNG rendering and standalone SVG agree.
 async function embeddedCharis() {
+  const allowedSheetOrigins = new Set([location.origin, 'https://fonts.googleapis.com'])
+  const allowedFontOrigins = new Set([location.origin, 'https://fonts.gstatic.com'])
   const rules: Promise<string>[] = []
   for (const sheet of document.styleSheets) {
-    if (sheet.href && new URL(sheet.href).origin !== location.origin) continue
-    for (const rule of sheet.cssRules) {
+    if (sheet.href && !allowedSheetOrigins.has(new URL(sheet.href).origin)) continue
+    let cssRules: CSSRuleList
+    try {
+      cssRules = sheet.cssRules
+    } catch {
+      continue
+    }
+    for (const rule of cssRules) {
       if (!(rule instanceof CSSFontFaceRule) || !rule.style.fontFamily.includes('Charis SIL')) continue
       const path = rule.style.getPropertyValue('src').match(/url\(["']?([^"')]+)/)?.[1]
       if (!path) continue
       const url = new URL(path, sheet.href || document.baseURI)
-      if (url.origin !== location.origin) continue
+      if (!allowedFontOrigins.has(url.origin)) continue
       rules.push(
         fetch(url).then(async (response) => {
           if (!response.ok) throw new Error('Charis SIL: ' + response.status)
@@ -416,7 +424,7 @@ export async function picture(type: string, print: boolean, selection: boolean) 
   }
   drawRaster(c, d, w, h, [tracks ? raster(tracks, night) : undefined], night)
   let svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${total}" viewBox="0 0 ${w} ${total}" font-family="IBM Plex Sans, sans-serif" font-size="12"><rect width="100%" height="100%" fill="${bg}"/><image width="${w}" height="${h}" href="${canvas.toDataURL()}"/>` +
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${total}" viewBox="0 0 ${w} ${total}" font-family="Inter, Noto Sans SC, sans-serif" font-size="12"><rect width="100%" height="100%" fill="${bg}"/><image width="${w}" height="${h}" href="${canvas.toDataURL()}"/>` +
     render(d, w, h, ws.peaks, undefined, print)
   let usesCharis = false
   d.tiers.forEach((tier, i) => {
@@ -429,7 +437,9 @@ export async function picture(type: string, print: boolean, selection: boolean) 
       if (b <= a) return
       const phonetic = isPhonetic(tier.name, m.text)
       if (phonetic) usesCharis = true
-      const font = phonetic ? ' font-family="Charis SIL, IBM Plex Sans, sans-serif" font-size="16"' : ''
+      const font = phonetic
+        ? ' font-family="Charis SIL, Inter, Noto Sans SC, sans-serif" font-size="16"'
+        : ''
       svg += `<rect x="${a}" y="${y}" width="${b - a}" height="40" fill="none" stroke="${ink}"/><text x="${tier.point ? a : (a + b) / 2}" y="${y + 24}" fill="${ink}" text-anchor="middle"${font}>${escapeXml(m.text)}</text>`
     })
   })

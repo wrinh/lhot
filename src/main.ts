@@ -1,6 +1,3 @@
-import '@fontsource-variable/ibm-plex-sans/standard.css'
-import '@fontsource/ibm-plex-mono/latin-400.css'
-import '@fontsource/charis-sil/400.css'
 import './app.css'
 import { mount } from 'svelte'
 import wasm from '@wrinh/ngan/ngan.wasm?url'
@@ -73,8 +70,6 @@ try {
     throw Error('js-string')
   init(module)
   mount(App, { target })
-  // Load non-UI CJK split font rules after mount so they never block first paint.
-  void import('../.vite/sc-fallback.css')
   // Conditionally polyfill native <input type="checkbox" switch> where unsupported.
   if (!('switch' in HTMLInputElement.prototype)) void import('input-switch-polyfill')
 } catch (error) {

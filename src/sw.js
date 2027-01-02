@@ -57,11 +57,7 @@ self.addEventListener('fetch', (e) => {
         : await cache.match(e.request)
       if (hit) return hit
       const res = await fetch(e.request)
-      if (
-        res.ok &&
-        (url.pathname.startsWith('/cf-fonts/') || url.pathname.startsWith('/assets/IBMPlexSansSC-'))
-      )
-        await cache.put(e.request, res.clone())
+      if (res.ok && url.pathname.startsWith('/cf-fonts/')) await cache.put(e.request, res.clone())
       return res
     })(),
   )

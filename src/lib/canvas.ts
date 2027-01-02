@@ -1,4 +1,5 @@
-import { hzToMel, hzToBark, hzToErb, hzToSemitones } from '@wrinh/ngan'
+import { hzToMel, hzToBark } from '@wrinh/ngan'
+import { noteName, pitchScale } from './pitch'
 import { clamp, isPhonetic } from './grid'
 import { dark, fmt, ui } from './locale.svelte'
 import { ruler, waveSplit } from './timeline'
@@ -15,18 +16,6 @@ export function tickSize(span: number, width: number) {
 }
 export const left = 50,
   right = 44
-export const pitchScale = (v: number, s: string) =>
-  s === 'Mel'
-    ? hzToMel(v)
-    : s === 'Bark'
-      ? hzToBark(v)
-      : s === 'ERB'
-        ? hzToErb(v)
-        : s === 'log Hz'
-          ? Math.log(v)
-          : s.startsWith('st')
-            ? hzToSemitones(v, s === 'st 1' ? 1 : 100)
-            : v
 export function setup(el: HTMLCanvasElement, width: number, height: number, dpr: number) {
   const w = Math.round(width * dpr),
     h = Math.round(height * dpr)
@@ -329,7 +318,7 @@ export function render(
       const y = sy + (i * (h - sy)) / pitchTicks,
         val = max - (i * (max - min)) / pitchTicks
       text(
-        fmt(o.scale === 'log Hz' ? Math.exp(val) : val, 0),
+        o.scale === 'SPN' ? noteName(val) : fmt(o.scale === 'log Hz' ? Math.exp(val) : val, 0),
         w - right + 7,
         clamp(y, sy + 11, h - 10),
         axes.pitch,

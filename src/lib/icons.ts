@@ -1,3 +1,4 @@
+import Radio from '@lucide/svelte/icons/radio'
 import AudioWaveform from '@lucide/svelte/icons/audio-waveform'
 import ChartArea from '@lucide/svelte/icons/chart-area'
 import ChartLine from '@lucide/svelte/icons/chart-line'
@@ -49,6 +50,7 @@ import ZoomIn from '@lucide/svelte/icons/zoom-in'
 import ZoomOut from '@lucide/svelte/icons/zoom-out'
 
 export const icons = {
+  Radio,
   AudioWaveform,
   ChartArea,
   ChartLine,

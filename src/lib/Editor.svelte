@@ -20,6 +20,11 @@
   let hover = $state<number | null>(null),
     hoverY = $state(0),
     anchor: number | null = null
+  // Display units and colors must not invalidate the acoustic analysis.
+  function analysisOptions() {
+    const { pitch, formants, intensity, harmonicity, spectrogram, mode, cpps } = ws.params
+    return $state.snapshot({ pitch, formants, intensity, harmonicity, spectrogram, mode, cpps })
+  }
   let chunks = $state.raw<ReturnType<typeof raster>[]>([])
   let detail = $state.raw<Tracks>()
   const overview = $derived(ws.tracks ? raster(ws.tracks, dark()) : undefined)
@@ -40,7 +45,7 @@
       ws.params.mode,
     )
     if (!request) return
-    const params = $state.snapshot(ws.params)
+    const params = analysisOptions()
     const controller = new AbortController()
     const timer = setTimeout(async () => {
       try {
@@ -87,7 +92,7 @@
     const audio = ws.samples,
       rate = d.rate,
       pulses = ws.layers.pulses
-    const params = $state.snapshot(ws.params)
+    const params = analysisOptions()
     chunks = []
     ws.tracks = null
     ws.busy = true

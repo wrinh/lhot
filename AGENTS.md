@@ -20,7 +20,9 @@
 | `src/lib/decode.ts`、`audio.ts`、`grid.ts`、`storage.ts` | 声道和采样率、WAV编码、TextGrid、IndexedDB与工程归档 |
 | `src/lib/engine.ts`、`pcm.ts`、`pcm.worker.ts`、`trend.ts` | ngan线程池、长音频分块、波形峰值、选区统计和倒谱趋势线 |
 | `src/lib/resolution.ts`、`engine.ts` | 按视口规划局部语谱分析和时间偏移，保留全段测量轨迹 |
-| `src/lib/VowelSpace.svelte`、`vowels.ts` | F1–F2元音空间、区间汇总和数据导出 |
+| `src/lib/Pane.svelte`、`Inspector.svelte`、`SpectrumPreview.svelte` | 两侧面板折叠与高度、播放跟随读数和频谱切片 |
+| `src/lib/pitch.ts` | 音高标尺、科学音高记号与数值换算 |
+| `src/lib/VowelSpace.svelte`、`VowelPreview.svelte`、`vowels.ts` | F1–F2元音空间、区间汇总和数据导出 |
 | `src/lib/plotColors.ts`、`colormaps.ts`、`formants.ts` | 语谱图色表、按底色选择轨迹与描边、共振峰配色 |
 | `src/lib/Editor.svelte`、`canvas.ts`、`Inspector.svelte` | 画布交互、图层、标注和同步测量 |
 | `src/lib/timeline.ts` | 波形与语谱图分隔位置、滚轮缩放和平移、行内编辑框边界 |
@@ -46,6 +48,7 @@
 - 使用Svelte 5 Runes。将大块PCM、分析矩阵和缓存保留在普通对象或 `$state.raw` 引用中，避免深层响应式代理。
 - 重计算交给ngan线程池或专用Worker。切换音频或参数后，取消旧分块任务并防止过期结果写回当前视图。长音频沿用线性功率聚合和 `retainChunks: false`。
 - 保持栅格、轨迹、交互三层画布对齐。播放和指针移动只更新交互层。修改缩放时同时检查标注、播放范围和图片导出的坐标。
+- 检查器跟随播放时只读取播放位置，不改写选区和查询统计。切换音高显示单位时保留原始Hz值，避免重跑声学分析。
 - 共振峰开关只过滤显示与图片导出。保留检查器读数和数据表，避免因切换图层重新计算声学数据。实时分析只保留滑动窗口，停止、取消或关闭时释放媒体轨道、AudioContext和Worklet。测试使用合成音频。
 - 保留Ark UI，使用Lhot语义令牌。面板层级参考Salt，紧凑布局参考Halo。标准与紧凑密度独立于明暗主题，调整尺寸后验证四种组合。新增控件提供中英文名称、键盘操作和可见焦点。普通数值采用等宽数字特性，等宽字体只用于源码。不要在中文与西文之间手工插空格。
 - 音标使用Charis SIL。标注层、编辑框和图片导出复用 `isPhonetic`。调整字体时同时检查IPA面板、组合附加符号与离线SVG、PNG导出。

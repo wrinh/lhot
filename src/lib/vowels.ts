@@ -10,6 +10,19 @@ export type VowelPoint = {
   count: number
 }
 
+function voicedPair(
+  frame: NonNullable<Tracks['formants']>['frames'][number],
+  pitch: NonNullable<Tracks['pitch']>,
+) {
+  const time = frame.time
+  const f1 = frame.formants[0]?.frequency,
+    f2 = frame.formants[1]?.frequency
+  if (!(f1 > 0 && f2 > f1 && Number.isFinite(f2))) return
+  const f0 = pitch.frames[Math.round((time - pitch.t1) / pitch.dt)]?.frequency
+  if (!f0 || f0 <= 0 || !Number.isFinite(f0)) return
+  return { f1, f2 }
+}
+
 // Use paired formants from the same voiced frame. Tier means use the middle half
 // of each labeled interval, avoiding transitions at annotation boundaries.
 export function vowelPoints(
@@ -28,11 +41,9 @@ export function vowelPoints(
     const time = frame.time
     if (time < start) continue
     if (time >= end) break
-    const f1 = frame.formants[0]?.frequency,
-      f2 = frame.formants[1]?.frequency
-    if (!(f1 > 0 && f2 > f1 && Number.isFinite(f2))) continue
-    const f0 = pitch.frames[Math.round((time - pitch.t1) / pitch.dt)]?.frequency
-    if (!f0 || f0 <= 0 || !Number.isFinite(f0)) continue
+    const pair = voicedPair(frame, pitch)
+    if (!pair) continue
+    const { f1, f2 } = pair
     if (!tier) {
       points.push({
         label: '',
@@ -75,4 +86,24 @@ export function visiblePoints(points: VowelPoint[], limit = 1500) {
     { length: limit },
     (_, i) => points[Math.round((i * (points.length - 1)) / (limit - 1))],
   )
+}
+
+// Bound the inspector's work independently of the length of the recording.
+export function formantCloud(
+  formants: Tracks['formants'],
+  pitch: Tracks['pitch'],
+  a: number,
+  b: number,
+) {
+  const points: { f1: number; f2: number }[] = []
+  if (!formants || !pitch) return points
+  const { frames, t1, dt } = formants
+  const first = b > a ? Math.max(0, Math.ceil((a - t1) / dt - 1e-9)) : 0
+  const end = b > a ? Math.min(frames.length, Math.ceil((b - t1) / dt - 1e-9)) : frames.length
+  const stride = Math.max(1, Math.ceil((end - first) / 360))
+  for (let i = first; i < end; i += stride) {
+    const pair = voicedPair(frames[i], pitch)
+    if (pair) points.push(pair)
+  }
+  return points
 }

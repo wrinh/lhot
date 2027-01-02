@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { detailWindow } from '../src/lib/resolution'
-import { vowelPoints, visiblePoints } from '../src/lib/vowels'
+import { formantCloud, vowelPoints, visiblePoints } from '../src/lib/vowels'
 import { blank } from '../src/lib/grid'
 
 const settings = { windowLength: 0.005, maxTimeColumns: 2400 }
@@ -73,4 +73,18 @@ test('interval summaries use the middle half of each labeled interval', () => {
   ])
   expect(vowelPoints(formants, pitch, 0.2, 0.4, 1, tier)[0].f1).toBe(500)
   expect(vowelPoints(formants, pitch, 0, 1, 1, blank('point', true))).toEqual([])
+})
+
+test('inspector shows paired voiced samples inside the selection, or the whole cloud at a cursor', () => {
+  expect(formantCloud(formants, pitch, 0.1, 0.9).map((p) => p.f1)).toEqual([
+    400, 500, 700, 800, 1000, 1100,
+  ])
+  expect(formantCloud(formants, pitch, 0.2, 0.2)).toHaveLength(8)
+  expect(formantCloud(formants, pitch, 0.3, 0.4)).toEqual([])
+  expect(formantCloud(formants, undefined, 0, 1)).toEqual([])
+})
+test('inspector keeps a bounded sample even for a long recording', () => {
+  const frames = Array.from({ length: 7200 }, (_, i) => ({ ...formants.frames[0], time: i * 0.1 }))
+  const track = { ...pitch, frames: frames.map(({ time }) => ({ ...pitch.frames[0], time })) }
+  expect(formantCloud({ ...formants, frames }, track, 0, 720)).toHaveLength(360)
 })

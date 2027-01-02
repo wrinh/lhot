@@ -66,13 +66,17 @@ export const defaults = {
   filtered: true,
 }
 export type Params = typeof defaults
+export type AnalysisOptions = Pick<
+  Params,
+  'pitch' | 'formants' | 'intensity' | 'harmonicity' | 'spectrogram' | 'mode' | 'cpps'
+>
 export type Tracks = MultiAnalysisResult
 export const matrix = (data: Tracks) =>
   data.spectrogram ?? data.melSpectrogram ?? data.barkSpectrogram ?? data.cpps?.cepstrogram
 
 function spectralOptions(
   rate: number,
-  o: Params,
+  o: AnalysisOptions,
   detail?: NonNullable<ReturnType<typeof detailWindow>>,
 ) {
   const spec = {
@@ -96,7 +100,7 @@ function spectralOptions(
 export async function analyzeWindow(
   samples: Float32Array,
   rate: number,
-  params: Params,
+  params: AnalysisOptions,
   window: NonNullable<ReturnType<typeof detailWindow>>,
   signal: AbortSignal,
 ) {
@@ -124,7 +128,7 @@ export async function analyzeWindow(
 export async function analyze(
   samples: Float32Array,
   rate: number,
-  o: Params,
+  o: AnalysisOptions,
   pulses: boolean,
   signal: AbortSignal,
   progress: (p: number, chunk?: Tracks) => void,

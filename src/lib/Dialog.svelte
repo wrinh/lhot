@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { pitchScales } from './pitch'
   import { onMount, untrack } from 'svelte'
-  import { t, tr, ui, theme, setDensity, fmt, type Key, composing } from './locale.svelte'
+  import { pitchLabel, t, tr, ui, theme, setDensity, fmt, type Key, composing } from './locale.svelte'
   import { ws, stem } from './workspace.svelte'
   import { blank, serialize, parseGrid, type Tier } from './grid'
   import { wav, download } from './audio'
@@ -66,7 +67,9 @@
           draft.formants.maxNumFormants > 0
         ))
           throw Error(t('请检查频率、窗长和动态范围', 'Check frequencies, window and range'))
-        ws.params = $state.snapshot(draft)
+        if (JSON.stringify({ ...ws.params, scale: draft.scale }) === JSON.stringify(draft))
+          ws.params.scale = draft.scale
+        else ws.params = $state.snapshot(draft)
         ws.saveParams()
       }
       if (kind === 'newProject') {
@@ -301,8 +304,8 @@
           />
           {#if k === 'pitch'}<label>
               {t('基频标尺', 'Pitch scale')}<select bind:value={draft.scale}>
-                {#each ['Hz', 'log Hz', 'st 100', 'st 1', 'ERB', 'Mel', 'Bark'] as s}<option>
-                    {s}
+                {#each pitchScales as s}<option value={s}>
+                    {pitchLabel(s)}
                   </option>{/each}
               </select>
             </label>

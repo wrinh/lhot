@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pitchReading } from './pitch'
   import { onDestroy } from 'svelte'
   import { liveRate, pushFrame, startLive, type LiveFrame, type LiveSource } from './live'
   import { dark, fmt, t, tr } from './locale.svelte'
@@ -145,7 +146,10 @@
   {/if}
   <div class="readouts">
     <div style:--tone="var(--pitch)">
-      <small>{tr('pitch')} F0</small><strong>{fmt(current?.pitch.frequency, 1)}</strong> Hz
+      <small>{tr('pitch')} F0</small><strong>
+        {pitchReading(current?.pitch.frequency, ws.params.scale, 1)}
+      </strong>
+      {ws.params.scale === 'SPN' ? '' : ws.params.scale === 'log Hz' ? 'Hz' : ws.params.scale}
     </div>
     {#each formantBands as band, i}
       <div style:--tone={bandColor(i, dark())}>

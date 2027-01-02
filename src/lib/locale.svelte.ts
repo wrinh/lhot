@@ -30,6 +30,12 @@ export const ui = $state({
 })
 export const t = (zh: string, en: string) => (ui.zh ? zh : en)
 export const dark = () => (ui.scheme ? ui.scheme === 'dark' : ui.systemDark)
+export function pitchLabel(unit: string) {
+  if (unit === 'SPN') return t('科学音高记号', 'Scientific pitch notation')
+  if (unit === 'cent') return t('音分（相对A4）', 'Cents from A4')
+  if (unit === 'MIDI') return t('MIDI音高', 'MIDI note number')
+  return unit
+}
 export function setDensity(value: Density) {
   ui.density = value
   save('density', value)

@@ -11,7 +11,7 @@
         "@fontsource/ibm-plex-mono": "^6.0.2",
         "@ibm/plex-sans-sc": "1.1.0",
         "@lucide/svelte": "1.98.0",
-        "@wrinh/ngan": "0.6.0",
+        "@wrinh/ngan": "0.6.1",
         "fflate": "^0.8.4",
         "music-metadata": "^13.11.0",
         "svelte": "5.64.0",
@@ -119,7 +119,7 @@
 
     "@types/subset-font": ["@types/subset-font@2.3.0", "", { "dependencies": { "@types/node": "*" } }, "sha512-+u2CzLEE7ZReuBP0Mfz0tBydVZvWESmZpBbL7sc+J+qB9ImNp1QmOptMe28uXj2aRPDoQhQF3dubXMgwo56gIg=="],
 
-    "@wrinh/ngan": ["@wrinh/ngan@0.6.0", "", {}, "sha512-w/G0bGVEP8gj0oVyHUud/2mjcC82PCKnbwBO8mqLqG0jlmvGhQHqvKkmXbyUqHJM5koLuBP7Xl7rjq+vss6Qpw=="],
+    "@wrinh/ngan": ["@wrinh/ngan@0.6.1", "", {}, "sha512-1Q9cydab8NiWPQxa00gxsg5PBbQFTpBr80vOKtWL3xFI6ZULIuX8nvoAk2EMS34nAoT/qY1eZFQT3X0I8u7LbA=="],
 
     "@zag-js/accordion": ["@zag-js/accordion@1.49.2", "", { "dependencies": { "@zag-js/anatomy": "1.49.2", "@zag-js/core": "1.49.2", "@zag-js/dom-query": "1.49.2", "@zag-js/types": "1.49.2", "@zag-js/utils": "1.49.2" } }, "sha512-bq4QqAGiLdXXXfPI71TI6xfBx6XCL95qi639llLHaPMTeSwFfUGGVqUIH1Ok7NBE+YRzO7AQHOWMqycD6tXJ0Q=="],
 

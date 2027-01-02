@@ -28,7 +28,7 @@
       document.documentElement.style.setProperty('--' + layer, color)
     document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = dark()
       ? '#000000'
-      : '#f5f8fa'
+      : '#f0efeb'
   })
   const groups: [Key, string, Key[]][] = [
     [

@@ -44,27 +44,51 @@
     --font-sans: 'IBM Plex Sans Variable', 'IBM Plex Sans', 'IBM Plex Sans SC', system-ui, sans-serif;
     --font-mono: 'IBM Plex Mono', monospace;
     --font-ipa: 'Charis SIL', var(--font-sans);
+    --paper: #f0efeb;
+    --paper-h: 95.1;
+    --brand: #9a9393;
+    --brand-h: 17.4;
     --bg: light-dark(#fff, #000);
-    --panel: light-dark(#f4f7f9, #101010);
-    --raised: light-dark(#fff, #1a1a1a);
-    --line: light-dark(#dfe6eb, #252525);
-    --edge: light-dark(#c6d1da, #3b3b3b);
-    --control-edge: light-dark(#788b99, #737373);
-    --ink: light-dark(#1c3040, #f0f0f0);
-    --muted: light-dark(#506576, #b6b6b6);
-    --brand: #86ced1;
-    --primary: var(--brand);
-    --on-primary: #102e32;
-    --primary-hover: light-dark(oklch(from var(--brand) 74% c h), oklch(from var(--brand) 86% 0.062 h));
-    --accent: light-dark(oklch(from var(--brand) 46% 0.072 h), var(--brand));
-    --link: light-dark(oklch(from var(--brand) 41% 0.064 h), var(--brand));
+    --panel: light-dark(var(--paper), oklch(from var(--brand) 17% c var(--brand-h)));
+    --raised: light-dark(#fff, oklch(from var(--brand) 22% c var(--brand-h)));
+    --line: light-dark(
+      oklch(from var(--paper) 90% c var(--paper-h)),
+      oklch(from var(--brand) 26% c var(--brand-h))
+    );
+    --edge: light-dark(
+      oklch(from var(--brand) 82% c var(--brand-h)),
+      oklch(from var(--brand) 35% c var(--brand-h))
+    );
+    --control-edge: light-dark(
+      oklch(from var(--brand) 57% c var(--brand-h)),
+      oklch(from var(--brand) 57% c var(--brand-h))
+    );
+    --ink: light-dark(oklch(from var(--brand) 25% c var(--brand-h)), var(--paper));
+    --muted: light-dark(
+      oklch(from var(--brand) 47% c var(--brand-h)),
+      oklch(from var(--brand) 76% c var(--brand-h))
+    );
+    --primary: light-dark(oklch(from var(--brand) 43% c var(--brand-h)), var(--paper));
+    --on-primary: light-dark(var(--paper), oklch(from var(--brand) 18% c var(--brand-h)));
+    --primary-hover: light-dark(
+      oklch(from var(--brand) 36% c var(--brand-h)),
+      oklch(from var(--paper) 88% c var(--paper-h))
+    );
+    --accent: light-dark(oklch(from var(--brand) 46% c var(--brand-h)), var(--brand));
+    --link: light-dark(oklch(from var(--brand) 41% c var(--brand-h)), var(--paper));
     --focus: var(--accent);
-    --selected: light-dark(oklch(from var(--brand) 93% 0.03 h), oklch(from var(--brand) 30% 0.036 h));
-    --hover: light-dark(oklch(from var(--brand) 96% 0.014 h), #292929);
+    --selected: light-dark(
+      oklch(from var(--brand) 91% c var(--brand-h)),
+      oklch(from var(--brand) 29% c var(--brand-h))
+    );
+    --hover: light-dark(
+      oklch(from var(--paper) 92% c var(--paper-h)),
+      oklch(from var(--brand) 25% c var(--brand-h))
+    );
     --selection: var(--accent);
     --selection-fill: light-dark(
-      oklch(from var(--brand) 94% 0.026 h),
-      oklch(from var(--brand) 35% 0.046 h)
+      oklch(from var(--brand) 93% c var(--brand-h)),
+      oklch(from var(--brand) 33% c var(--brand-h))
     );
     --wave: light-dark(#406b85, #90bbcf);
     --red: light-dark(#bc3745, #ff9197);
@@ -82,7 +106,10 @@
     --status-height: 1.5rem;
     --gutter: 1rem;
     --row-pad: 0.375rem;
-    --scrollbar-thumb: light-dark(#788b99, #767676);
+    --scrollbar-thumb: light-dark(
+      oklch(from var(--brand) 58% c var(--brand-h)),
+      oklch(from var(--brand) 57% c var(--brand-h))
+    );
     --scrollbar-track: var(--panel);
     accent-color: var(--accent);
     scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
@@ -230,9 +257,9 @@
     margin: 0;
     border: 0;
     padding: 0.375rem 0.75rem;
-    background: #233746;
+    background: oklch(from var(--brand) 28% c var(--brand-h));
     border-radius: var(--radius);
-    color: white;
+    color: var(--paper);
     font-size: 0.75rem;
   }
   .field-error {
@@ -380,7 +407,7 @@
     background: var(--raised);
     border: 1px solid var(--edge);
     border-radius: 6px;
-    box-shadow: 0 6px 18px #10223526;
+    box-shadow: 0 6px 18px #1a171726;
     max-height: 80dvh;
     overflow: auto;
   }
@@ -1308,9 +1335,9 @@
   }
   @media (prefers-contrast: more) {
     :root {
-      --scrollbar-thumb: light-dark(#1c3040, #f0f0f0);
+      --scrollbar-thumb: light-dark(oklch(from var(--brand) 20% c var(--brand-h)), var(--paper));
       --scrollbar-track: var(--bg);
-      --control-edge: light-dark(#1c3040, #f0f0f0);
+      --control-edge: light-dark(oklch(from var(--brand) 20% c var(--brand-h)), var(--paper));
     }
   }
   @media (forced-colors: active) {
@@ -1396,7 +1423,7 @@
     transition-behavior: allow-discrete;
   }
   dialog[open]::backdrop {
-    background: light-dark(#0f22335c, #0008);
+    background: light-dark(#1a17175c, #0008);
     @starting-style {
       background: transparent;
     }

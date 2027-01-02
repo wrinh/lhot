@@ -9,11 +9,6 @@
   import { defaults, pool } from './engine'
   import Btn from './Btn.svelte'
   import Fields from './Fields.svelte'
-  import Reports from './Reports.svelte'
-  import Manipulate from './Manipulate.svelte'
-  import RecordView from './RecordView.svelte'
-  import VowelSpace from './VowelSpace.svelte'
-  import LiveView from './LiveView.svelte'
   let { kind }: { kind: Key } = $props()
   let dialog: HTMLDialogElement
   const doc = untrack(() => ws.doc)
@@ -47,10 +42,31 @@
     'parameters',
   ]
   const reports = ['data', 'slice', 'history', 'voice', 'ltas', 'cep', 'tone', 'batch', 'mfcc', 'dtw']
+  const lightDismiss = $derived(
+    ['settings', 'parameters', 'export', 'vowels', ...reports].includes(kind),
+  )
   const close = () => dialog.close()
   onMount(() => {
     ws.error = ''
     dialog.showModal()
+    if (!lightDismiss || 'closedBy' in HTMLDialogElement.prototype) return
+    const outside = (e: PointerEvent) => {
+      const r = dialog.getBoundingClientRect()
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom
+    }
+    let pressedOutside = false
+    const onDown = (e: PointerEvent) => {
+      pressedOutside = outside(e)
+    }
+    const onUp = (e: PointerEvent) => {
+      if (pressedOutside && outside(e)) close()
+    }
+    dialog.addEventListener('pointerdown', onDown)
+    dialog.addEventListener('pointerup', onUp)
+    return () => {
+      dialog.removeEventListener('pointerdown', onDown)
+      dialog.removeEventListener('pointerup', onUp)
+    }
   })
   async function submit(saveFirst = false) {
     if (working) return
@@ -168,6 +184,7 @@
   bind:this={dialog}
   aria-labelledby="dialog-heading"
   class={simple.includes(kind) ? '' : 'wide'}
+  {...{ closedby: lightDismiss ? 'any' : 'closerequest' } as Record<string, string>}
   onclose={() => {
     ws.modal = null
     ws.error = ''
@@ -321,20 +338,37 @@
         {t('恢复默认值', 'Restore defaults')}
       </button>
     {:else if kind === 'live'}
-      <LiveView {close} />
+      {#await import('./LiveView.svelte')}
+        <progress aria-label={tr(kind)}></progress>
+      {:then { default: LiveView }}
+        <LiveView {close} />
+      {/await}
     {:else if kind === 'record'}
-      <RecordView {close} />
+      {#await import('./RecordView.svelte')}
+        <progress aria-label={tr(kind)}></progress>
+      {:then { default: RecordView }}
+        <RecordView {close} />
+      {/await}
     {:else if doc}
       {#if kind === 'rename'}
         <label>
-          {t('名称', 'Name')}<input
+          {t(
+            '名称',
+            'Name',
+          )}<!-- svelte-ignore a11y_autofocus (Focus primary rename input inside modal dialog) --><input
+            autofocus
             bind:value={name}
             onkeydown={(e) => {
               if (e.key === 'Enter' && !composing(e)) submit()
             }}
           />
         </label>
-      {:else if kind === 'vowels'}<VowelSpace {close} />
+      {:else if kind === 'vowels'}
+        {#await import('./VowelSpace.svelte')}
+          <progress aria-label={tr(kind)}></progress>
+        {:then { default: VowelSpace }}
+          <VowelSpace {close} />
+        {/await}
       {:else if kind === 'source'}<textarea
           class="source"
           rows="18"
@@ -438,16 +472,27 @@
           </label>{/if}
         <button class="link" onclick={() => (ws.modal = 'data')}>{tr('data')} · CSV / TSV / JSON</button>
       {:else if reports.includes(kind)}
-        <Reports {kind} d={doc} />
+        {#await import('./Reports.svelte')}
+          <progress aria-label={tr(kind)}></progress>
+        {:then { default: Reports }}
+          <Reports {kind} d={doc} />
+        {/await}
       {:else}
-        <Manipulate {kind} d={doc} {close} />
+        {#await import('./Manipulate.svelte')}
+          <progress aria-label={tr(kind)}></progress>
+        {:then { default: Manipulate }}
+          <Manipulate {kind} d={doc} {close} />
+        {/await}
       {/if}
     {/if}
   </div>
   {#if ws.error}<p role="alert" class="alert">{ws.error}</p>{/if}
   {#if simple.includes(kind)}
     <div class="dialog-actions row">
-      <button onclick={close}>{tr('close')}</button>
+      <!-- svelte-ignore a11y_autofocus (Focus safe cancel action in destructive confirmation dialogs) -->
+      <button autofocus={kind === 'remove' || kind === 'newProject'} onclick={close}>
+        {tr('close')}
+      </button>
       {#if kind === 'newProject' && (ws.meta.docs.length || ws.meta.history.length)}
         <button class="primary" disabled={working} onclick={() => submit(true)}>
           {t('保存并新建', 'Save and create')}

@@ -10,6 +10,8 @@ import {
   type HarmonicityOptions,
 } from '@wrinh/ngan'
 import workerUrl from '@wrinh/ngan/worker?worker&url'
+import workletUrl from '@wrinh/ngan/worklet?worker&url'
+export { workletUrl }
 let module: WebAssembly.Module
 let instance: Promise<NganWorkerPool> | undefined
 export function init(m: WebAssembly.Module) {

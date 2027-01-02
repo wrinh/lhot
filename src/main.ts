@@ -28,21 +28,56 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     })
     .catch(console.warn)
 }
-const target = document.getElementById('app')!
-try {
-  const bytes = await (await fetch(wasm)).arrayBuffer()
-  const module = await (
+async function compileWasm(url: string) {
+  const options = { builtins: ['js-string'] }
+  const compileStreaming = WebAssembly.compileStreaming as
+    | ((source: Promise<Response>, options: { builtins: string[] }) => Promise<WebAssembly.Module>)
+    | undefined
+  if (compileStreaming) {
+    try {
+      return await compileStreaming(fetch(url), options)
+    } catch {}
+  }
+  const response = await fetch(url)
+  if (!response.ok) throw Error(`Wasm ${response.status}`)
+  return (
     WebAssembly.compile as (
       input: BufferSource,
       options: { builtins: string[] },
     ) => Promise<WebAssembly.Module>
-  )(bytes, { builtins: ['js-string'] })
+  )(await response.arrayBuffer(), options)
+}
+
+function renderNotice(target: HTMLElement) {
+  const main = document.createElement('main')
+  main.className = 'notice'
+  const h1 = document.createElement('h1')
+  h1.textContent = 'Lhot'
+  const zh = document.createElement('p')
+  zh.lang = 'zh-CN'
+  zh.textContent = '无法启动声学引擎。请检查网络和浏览器是否支持WasmGC与js-string。'
+  const en = document.createElement('p')
+  en.lang = 'en'
+  en.textContent =
+    'Unable to start the audio engine. Check connectivity and support for WasmGC and js-string.'
+  const support = document.createElement('p')
+  support.textContent = 'Chrome / Edge 130+ · Firefox 134+ · Safari 18.4+'
+  main.append(h1, zh, en, support)
+  target.replaceChildren(main)
+}
+
+const target = document.getElementById('app')!
+try {
+  const module = await compileWasm(wasm)
   if (WebAssembly.Module.imports(module).some((i) => i.module === 'wasm:js-string'))
     throw Error('js-string')
   init(module)
   mount(App, { target })
+  // Load non-UI CJK split font rules after mount so they never block first paint.
+  void import('../.vite/sc-fallback.css')
+  // Conditionally polyfill native <input type="checkbox" switch> where unsupported.
+  if (!('switch' in HTMLInputElement.prototype)) void import('input-switch-polyfill')
 } catch (error) {
   console.error(error)
-  target.innerHTML =
-    '<main class="notice"><h1>Lhot</h1><p lang="zh-CN">无法启动声学引擎。请检查网络和浏览器是否支持WasmGC与js-string。</p><p lang="en">Unable to start the audio engine. Check connectivity and support for WasmGC and js-string.</p><p>Chrome / Edge 130+ · Firefox 134+ · Safari 18.4+</p></main>'
+  renderNotice(target)
 }

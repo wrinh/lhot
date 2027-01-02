@@ -20,6 +20,7 @@
     "@lucide/svelte": "1.98.0",
     "@wrinh/ngan": "0.6.1",
     "fflate": "^0.8.4",
+    "input-switch-polyfill": "^1.12.0",
     "music-metadata": "^13.11.0",
     "svelte": "5.64.0"
   },

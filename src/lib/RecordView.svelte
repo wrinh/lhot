@@ -5,7 +5,7 @@
     type MicrophoneStreamHandle,
     type StreamFrameResult,
   } from '@wrinh/ngan'
-  import { microphoneEngine } from './engine'
+  import { microphoneEngine, workletUrl } from './engine'
   import { ws } from './workspace.svelte'
   import { fmt, t } from './locale.svelte'
   let { close }: { close: () => void } = $props()
@@ -38,6 +38,7 @@
         const engine = await microphoneEngine()
         if (ended) return
         const handle = await startMicrophoneStream(engine, {
+          workletUrl,
           sampleRate: 16000,
           historyDurationSeconds: 5,
           hopDurationSeconds: 0.025,

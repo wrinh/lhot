@@ -1,4 +1,4 @@
-import { zip, unzip, strToU8, strFromU8, type Zippable, type Unzipped } from 'fflate'
+import type { Zippable, Unzipped } from 'fflate'
 import { download } from './audio'
 import type { Meta } from './workspace.svelte'
 export const db = new Promise<IDBDatabase>((resolve, reject) => {
@@ -28,6 +28,7 @@ export async function persist(meta: Meta, pcm: Map<string, Float32Array>, remove
   })
 }
 export async function archive(meta: Meta, pcm: Map<string, Float32Array>) {
+  const { zip, strToU8 } = await import('fflate')
   const files: Zippable = { 'lhot.json': strToU8(JSON.stringify(meta)) }
   for (const [id, samples] of pcm)
     files[id + '.f32'] = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength)
@@ -37,6 +38,7 @@ export async function archive(meta: Meta, pcm: Map<string, Float32Array>) {
   download('workspace.lhot', new Uint8Array(bytes))
 }
 export async function unpack(file: File) {
+  const { unzip, strFromU8 } = await import('fflate')
   const input = new Uint8Array(await file.arrayBuffer())
   const files = await new Promise<Unzipped>((ok, fail) => unzip(input, (e, b) => (e ? fail(e) : ok(b))))
   const meta: Meta = JSON.parse(strFromU8(files['lhot.json']))

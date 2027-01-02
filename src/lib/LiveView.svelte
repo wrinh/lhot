@@ -227,7 +227,7 @@
     min-width: 0;
   }
   .controls button:not(.primary) {
-    border: 1px solid var(--edge);
+    border: 1px solid var(--control-edge);
   }
   .readouts {
     display: grid;

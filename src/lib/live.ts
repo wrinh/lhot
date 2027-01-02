@@ -1,5 +1,5 @@
 import { startMicrophoneStream, type StreamFrameResult } from '@wrinh/ngan'
-import { microphoneEngine } from './engine'
+import { microphoneEngine, workletUrl } from './engine'
 
 export const liveRate = 16000
 export const historySeconds = 5
@@ -69,6 +69,7 @@ export async function startLive(
     handle = await startMicrophoneStream(engine, {
       mediaStream: input,
       audioContext: context,
+      workletUrl,
       sampleRate: liveRate,
       historyDurationSeconds: historySeconds,
       hopDurationSeconds: hopSeconds,

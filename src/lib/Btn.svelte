@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte'
   import Icon from './Icon.svelte'
   import type { IconName } from './icons'
   import type { Snippet } from 'svelte'
@@ -22,7 +23,11 @@
     children?: Snippet
   } = $props()
   let tip: HTMLElement
-  let timer: ReturnType<typeof setTimeout>
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let hideTimer: ReturnType<typeof setTimeout> | undefined
+  function onEscape(e: KeyboardEvent) {
+    if (e.key === 'Escape') hide()
+  }
   function show(e: Event) {
     const el = e.currentTarget as HTMLElement
     if (
@@ -31,6 +36,7 @@
       el.getAttribute('aria-label')?.match(/^(关闭|Close)$/)
     )
       return
+    clearTimeout(hideTimer)
     clearTimeout(timer)
     timer = setTimeout(
       () => {
@@ -43,16 +49,28 @@
             Math.min(innerWidth - tip.offsetWidth - 4, r.x + (r.width - tip.offsetWidth) / 2),
           ) + 'px'
         tip.style.top =
-          (r.bottom + tip.offsetHeight + 8 > innerHeight ? r.y - tip.offsetHeight - 5 : r.bottom + 5) +
+          (r.bottom + tip.offsetHeight + 8 > innerHeight ? r.y - tip.offsetHeight - 4 : r.bottom + 4) +
           'px'
+        document.addEventListener('keydown', onEscape, true)
       },
       e.type === 'focus' ? 80 : 450,
     )
   }
+  function keep() {
+    clearTimeout(hideTimer)
+  }
+  function scheduleHide() {
+    clearTimeout(timer)
+    clearTimeout(hideTimer)
+    hideTimer = setTimeout(hide, 120)
+  }
   function hide() {
     clearTimeout(timer)
+    clearTimeout(hideTimer)
+    document.removeEventListener('keydown', onEscape, true)
     if (tip?.matches(':popover-open')) tip.hidePopover()
   }
+  onDestroy(hide)
 </script>
 
 <button
@@ -60,7 +78,7 @@
   {disabled}
   aria-label={label}
   onmouseenter={show}
-  onmouseleave={hide}
+  onmouseleave={scheduleHide}
   onfocus={show}
   onblur={hide}
   onclick={(e) => {
@@ -70,4 +88,14 @@
 >
   {#if icon}<Icon name={icon} {size} />{/if}{@render children?.()}
 </button>
-<span popover="manual" class="tip" bind:this={tip}>{label}</span>
+<!-- svelte-ignore a11y_no_static_element_interactions (Hoverable tooltip container per WCAG 1.4.13) -->
+<span
+  {...{ popover: 'hint' } as Record<string, string>}
+  class="tip"
+  aria-hidden="true"
+  bind:this={tip}
+  onmouseenter={keep}
+  onmouseleave={scheduleHide}
+>
+  {label}
+</span>

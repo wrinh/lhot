@@ -20,7 +20,6 @@
   import Editor from './lib/Editor.svelte'
   import Objects from './lib/Objects.svelte'
   import Inspector from './lib/Inspector.svelte'
-  import Dialog from './lib/Dialog.svelte'
   import Icon from './lib/Icon.svelte'
   import Btn from './lib/Btn.svelte'
   $effect(() => {
@@ -79,7 +78,10 @@
   }
   let d = $derived(ws.doc),
     drag = $state(false),
-    small = $state(innerWidth < 960)
+    small = $state(innerWidth < 960),
+    drawerOpen = $derived(small && (ws.left || ws.right))
+  let drawerHost = $state<HTMLDivElement>()
+  let drawerTrigger: HTMLElement | null = null
   let menu = $state(-1),
     focus = $state(0),
     announce = $state('')
@@ -98,11 +100,37 @@
     if (list?.length) ws.importFiles([...list])
     drag = false
   }
+  function closeDrawer() {
+    ws.left = false
+    ws.right = false
+    const trigger = drawerTrigger
+    drawerTrigger = null
+    if (trigger?.isConnected) trigger.focus({ preventScroll: true })
+  }
   function toggle(k: Key) {
-    if (small && k === 'objects') ws.right = false
-    if (small && k === 'inspector') ws.left = false
+    if (small && (k === 'objects' || k === 'inspector')) {
+      const opening = k === 'objects' ? !ws.left : !ws.right
+      if (opening && !drawerOpen && document.activeElement instanceof HTMLElement)
+        drawerTrigger = document.activeElement
+      if (k === 'objects') ws.right = false
+      if (k === 'inspector') ws.left = false
+      act(k)
+      if (!ws.left && !ws.right) {
+        const trigger = drawerTrigger
+        drawerTrigger = null
+        if (trigger?.isConnected) trigger.focus({ preventScroll: true })
+      }
+      return
+    }
     act(k)
   }
+  $effect(() => {
+    if (!drawerOpen || !drawerHost) return
+    const first = drawerHost.querySelector<HTMLElement>(
+      'button:not(:disabled), input:not(:disabled), [tabindex="0"]',
+    )
+    first?.focus({ preventScroll: true })
+  })
   function switchMenu(i: number) {
     focus = (i + groups.length) % groups.length
     document.querySelectorAll<HTMLButtonElement>('nav button')[focus]?.focus()
@@ -134,6 +162,11 @@
   }
   function key(e: KeyboardEvent) {
     if (composing(e) || ws.modal || ws.context || e.defaultPrevented) return
+    if (drawerOpen && e.key === 'Escape') {
+      e.preventDefault()
+      closeDrawer()
+      return
+    }
     const k = e.key.toLowerCase()
     if (
       menu !== -1 &&
@@ -282,7 +315,7 @@
     e.currentTarget.value = ''
   }}
 />
-<header class="row">
+<header class="row" inert={drawerOpen}>
   <h1><img src="/lhot.svg" width="28" height="28" alt="" />Lhot</h1>
   <nav aria-label={t('主菜单', 'Main menu')} class="row">
     {#each groups as [name, letter, items], i}
@@ -394,7 +427,7 @@
   <Btn icon="Settings" size={20} label={tr('settings')} onclick={() => act('settings')} />
 </header>
 {#snippet workspace()}
-  <main>
+  <main inert={drawerOpen}>
     <div class="tabs row">
       {#if !ws.left || small}<Btn
           icon="PanelLeftOpen"
@@ -450,10 +483,17 @@
 <div class="work">
   {#if small}
     {@render workspace()}
-    {#if ws.left || ws.right}
-      <button aria-label={tr('close')} class="shade" onclick={() => (ws.left = ws.right = false)}
-      ></button>
-      {#if ws.left}<Objects />{:else}<Inspector />{/if}
+    {#if drawerOpen}
+      <button aria-label={tr('close')} class="shade" tabindex="-1" onclick={closeDrawer}></button>
+      <div
+        class={['drawer-layer', { right: !ws.left }]}
+        role="dialog"
+        aria-modal="true"
+        aria-label={ws.left ? tr('objects') : tr('inspector')}
+        bind:this={drawerHost}
+      >
+        {#if ws.left}<Objects />{:else}<Inspector />{/if}
+      </div>
     {/if}
   {:else}
     {#key [ws.left, ws.right].join()}
@@ -518,7 +558,7 @@
     </Menu.Root>
   {/key}
 {/if}
-<footer class="row">
+<footer class="row" inert={drawerOpen}>
   {#if ui.updateReady}
     <strong role="status">{t('新版已就绪，刷新生效', 'Update ready. Refresh to apply.')}</strong><i></i>
   {/if}
@@ -537,4 +577,8 @@
     {ws.error}<Btn icon="X" label={tr('close')} onclick={() => (ws.error = '')} />
   </div>{/if}
 {#if drag}<div class="drop">{tr('open')}</div>{/if}
-{#if ws.modal}{#key ws.modal}<Dialog kind={ws.modal} />{/key}{/if}
+{#if ws.modal}
+  {#await import('./lib/Dialog.svelte') then { default: Dialog }}
+    {#key ws.modal}<Dialog kind={ws.modal} />{/key}
+  {/await}
+{/if}

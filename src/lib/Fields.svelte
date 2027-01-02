@@ -5,6 +5,11 @@
     options = {},
     exclude = [],
   }: { values: Record<string, any>; options?: Record<string, string[]>; exclude?: string[] } = $props()
+  const uid = $props.id()
+  let errors = $state<Record<string, string>>({})
+  function syncValidity(k: string, el: HTMLInputElement) {
+    errors[k] = el.matches(':user-invalid') ? el.validationMessage : ''
+  }
   const names: Record<string, string> = {
     pitchFloor: '基频下限',
     pitchCeiling: '基频上限',
@@ -131,15 +136,24 @@
         </select>
       {:else if typeof values[k] === 'boolean'}<input
           type="checkbox"
-          role="switch"
+          {...{ switch: '' } as Record<string, string>}
           bind:checked={values[k]}
         />
       {:else if typeof values[k] === 'number' || values[k] == null}<input
           type="number"
           step="any"
           required
+          aria-invalid={errors[k] ? 'true' : 'false'}
+          aria-describedby={errors[k] ? `${uid}-${k}-err` : undefined}
           bind:value={values[k]}
+          onblur={(e) => syncValidity(k, e.currentTarget)}
+          onchange={(e) => syncValidity(k, e.currentTarget)}
+          oninput={(e) => {
+            if (errors[k]) syncValidity(k, e.currentTarget)
+          }}
+          oninvalid={(e) => syncValidity(k, e.currentTarget)}
         />
+        {#if errors[k]}<small id={`${uid}-${k}-err`} class="field-error">{errors[k]}</small>{/if}
       {:else}<input type="text" bind:value={values[k]} />{/if}
       {#if ui.zh && names[k]}<small lang="en">{k}</small>{/if}
     </label>

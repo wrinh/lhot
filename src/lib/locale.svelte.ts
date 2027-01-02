@@ -143,6 +143,6 @@ export const labels = {
 export type Key = keyof typeof labels
 export const tr = (key: Key) => t(...labels[key])
 let ended = -Infinity
-window.addEventListener('compositionend', () => (ended = performance.now()), true)
+window.addEventListener('compositionend', (e) => (ended = e.timeStamp), true)
 export const composing = (e: KeyboardEvent) =>
-  e.isComposing || e.keyCode === 229 || performance.now() - ended < 50
+  e.isComposing || e.keyCode === 229 || Math.abs(e.timeStamp - ended) < 50

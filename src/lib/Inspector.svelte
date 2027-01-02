@@ -45,6 +45,8 @@
   let field = $state<HTMLTextAreaElement>()
   let text = $state('')
   let more = $state(false)
+  let pitchFloorErr = $state('')
+  let pitchCeilingErr = $state('')
   $effect(() => {
     text = ws.mark?.text ?? ''
   })
@@ -246,8 +248,24 @@
                 type="number"
                 min="20"
                 max={ws.params.pitch.pitchCeiling - 1}
+                required
+                aria-invalid={pitchFloorErr ? 'true' : 'false'}
+                aria-describedby={pitchFloorErr ? 'quick-floor-err' : undefined}
                 value={ws.params.pitch.pitchFloor}
+                onblur={(e) =>
+                  (pitchFloorErr = e.currentTarget.matches(':user-invalid')
+                    ? e.currentTarget.validationMessage
+                    : '')}
+                oninput={(e) => {
+                  if (pitchFloorErr)
+                    pitchFloorErr = e.currentTarget.matches(':user-invalid')
+                      ? e.currentTarget.validationMessage
+                      : ''
+                }}
                 onchange={(e) => {
+                  pitchFloorErr = e.currentTarget.matches(':user-invalid')
+                    ? e.currentTarget.validationMessage
+                    : ''
                   if (e.currentTarget.checkValidity()) {
                     ws.params.pitch.pitchFloor = e.currentTarget.valueAsNumber
                     ws.saveParams()
@@ -255,12 +273,31 @@
                 }}
               />
             </label>
+            {#if pitchFloorErr}<small id="quick-floor-err" class="field-error">
+                {pitchFloorErr}
+              </small>{/if}
             <label>
               {t('基频上限', 'Pitch ceiling')} (Hz)<input
                 type="number"
                 min={ws.params.pitch.pitchFloor + 1}
+                required
+                aria-invalid={pitchCeilingErr ? 'true' : 'false'}
+                aria-describedby={pitchCeilingErr ? 'quick-ceiling-err' : undefined}
                 value={ws.params.pitch.pitchCeiling}
+                onblur={(e) =>
+                  (pitchCeilingErr = e.currentTarget.matches(':user-invalid')
+                    ? e.currentTarget.validationMessage
+                    : '')}
+                oninput={(e) => {
+                  if (pitchCeilingErr)
+                    pitchCeilingErr = e.currentTarget.matches(':user-invalid')
+                      ? e.currentTarget.validationMessage
+                      : ''
+                }}
                 onchange={(e) => {
+                  pitchCeilingErr = e.currentTarget.matches(':user-invalid')
+                    ? e.currentTarget.validationMessage
+                    : ''
                   if (e.currentTarget.checkValidity()) {
                     ws.params.pitch.pitchCeiling = e.currentTarget.valueAsNumber
                     ws.saveParams()
@@ -268,6 +305,9 @@
                 }}
               />
             </label>
+            {#if pitchCeilingErr}<small id="quick-ceiling-err" class="field-error">
+                {pitchCeilingErr}
+              </small>{/if}
             <label>
               {tr('spectrogram')}<select
                 value={ws.params.mode}

@@ -45,6 +45,7 @@
 
 ### 界面与性能
 
+- **浏览器支持基线**：因声学引擎依赖WasmGC与`wasm:js-string`，支持基线为`Chrome / Edge 130+`、`Firefox 134+`、`Safari 18.4+`。可直接采用该基线全量支持的现代Web特性（如`light-dark()`、`@starting-style`、`font-size-adjust`、Popover、`:user-invalid`）；仅对基线中部分引擎尚未实现的特性（如`<input type="checkbox" switch>`、`dialog[closedby]`、`position-area`）保留按需条件回退或渐进增强。
 - 使用Svelte 5 Runes。将大块PCM、分析矩阵和缓存保留在普通对象或 `$state.raw` 引用中，避免深层响应式代理。
 - 重计算交给ngan线程池或专用Worker。切换音频或参数后，取消旧分块任务并防止过期结果写回当前视图。长音频沿用线性功率聚合和 `retainChunks: false`。
 - 保持栅格、轨迹、交互三层画布对齐。播放和指针移动只更新交互层。修改缩放时同时检查标注、播放范围和图片导出的坐标。

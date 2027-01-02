@@ -118,8 +118,8 @@ export function render(
   const { marginDark, colors, onDark, outline } = plotStyle(ws.params, night, ws.layers.spectrogram)
   const white = !marginDark
   const axes = trackColors(marginDark)
-  const ink = night ? '#b6b6b6' : '#506576',
-    line = night ? '#393939' : '#dce4e9',
+  const ink = night ? '#b6afaf' : '#5f5959',
+    line = night ? '#383232' : '#dfdeda',
     base = night ? '#000000' : '#ffffff'
   const sy = waveSplit(h, ui.waveRatio).y,
     mid = (ruler + sy) / 2,
@@ -174,8 +174,8 @@ export function render(
         `<text x="${x}" y="${y + 4}" fill="${col}" text-anchor="${align === 'center' ? 'middle' : align === 'right' ? 'end' : 'start'}">${escapeXml(label)}</text>`,
       )
   }
-  const specInk = white ? '#506576' : '#b6b6b6',
-    specLine = white ? '#dce4e9' : '#393939'
+  const specInk = white ? '#5f5959' : '#b6afaf',
+    specLine = white ? '#dfdeda' : '#383232'
   rect(0, 0, w, sy, base)
   const step = tickSize(span, width)
   text('s', 14, 14)
@@ -226,7 +226,7 @@ export function render(
       }
       env.push(left + i / 2, mid - (vscale * max) / limit, left + i / 2, mid - (vscale * min) / limit)
     }
-  path(env, night ? '#90bbcf' : '#406b85', 1)
+  path(env, night ? '#b0a9a9' : '#686161', 1)
   const data = ws.tracks,
     l = ws.layers,
     o = ws.params

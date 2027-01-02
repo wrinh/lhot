@@ -57,7 +57,7 @@
     ctx.fillStyle = '#000000'
     ctx.fillRect(0, 0, 900, 280)
     if (path) {
-      ctx.strokeStyle = '#90bbcf'
+      ctx.strokeStyle = '#f0efeb'
       ctx.lineWidth = 3
       ctx.beginPath()
       for (const [i, j] of m)

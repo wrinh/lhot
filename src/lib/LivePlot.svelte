@@ -22,9 +22,9 @@
     if (!w || !h) return
     const c = setup(plot, w, h, devicePixelRatio)
     const night = dark()
-    const muted = night ? '#bbb' : '#506576'
-    const line = night ? '#343434' : '#dce4e9'
-    const wave = night ? '#90bbcf' : '#406b85'
+    const muted = night ? '#b6afaf' : '#5f5959'
+    const line = night ? '#342e2e' : '#dfdeda'
+    const wave = night ? '#b0a9a9' : '#686161'
     const { pitch, intensity } = trackColors(night)
     const { onDark, outline } = plotStyle(ws.params, night, true)
     const ramp = spectrogramRamp(ws.params, night).pixels

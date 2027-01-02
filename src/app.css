@@ -90,7 +90,10 @@
       oklch(from var(--brand) 93% c var(--brand-h)),
       oklch(from var(--brand) 33% c var(--brand-h))
     );
-    --wave: light-dark(#406b85, #90bbcf);
+    --wave: light-dark(
+      oklch(from var(--brand) 50% c var(--brand-h)),
+      oklch(from var(--brand) 74% c var(--brand-h))
+    );
     --red: light-dark(#bc3745, #ff9197);
     --teal: light-dark(#087974, #66d4c3);
     --purple: light-dark(#7656b3, #c2a5f6);
